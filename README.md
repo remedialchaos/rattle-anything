@@ -4,6 +4,8 @@
 
 Rattle Anything is an experimental Rust CLI for planning migrations and comparing a reference program with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The manual port workflow adds reviewed drafts, a bounded repair loop and replay for three fixed examples: a clamp, a byte validator returning `Result` and a loop counting nonzero bytes. It does not translate arbitrary code or change callers.
 
+The [research build](M8.md) uses Rattle for its own `plan --since` digest comparisons. Use `--engine shadow` to compare both implementations or `--engine rust` to roll back. Ordinary Cargo builds remain Rust-only for planning.
+
 The [Python adapter](M7.md#reproduce-the-python-port) records and replays one pinned CPython 3.12.3 function, `calendar.isleap`. Its Rattle proof covers the leap-year predicate. Replay checks the decimal conversion, including signed years up to 128 digits.
 
 For native Rattle work, audit a project without running it, generate a byte-clamp library from examples, strengthen a bound into an exact guarantee or repair a known proof failure on a copy. Native checks use mathematical examples, not a Rust baseline. Only recognized layouts can be built.
@@ -12,7 +14,7 @@ The [application rehearsal](M6.md) compares a standalone Rattle program with a f
 
 **Optional assistance:** use the [project skill](.agents/skills/rattle-anything/SKILL.md), a local MCP client or an explicitly selected command to stage a proposal. Review it before a separate operator rerun. No provider or account is needed, and the CLI does not send tasks to a provider by default.
 
-**[Language support and adapter kit](M7.md#capability-matrix)** · [Rehearse an application switch](M6.md) · [Propose and recheck an edit](M5.md) · [Create or audit a Rattle project](M4.md) · [Inspect and repair a port](M3.md) · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
+**[Reproduce partial self-migration](M8.md#clean-research-bootstrap)** · [Language support and adapter kit](M7.md#capability-matrix) · [Rehearse an application switch](M6.md) · [Propose and recheck an edit](M5.md) · [Create or audit a Rattle project](M4.md) · [Inspect and repair a port](M3.md) · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
 From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof and port commands. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
 
