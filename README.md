@@ -4,7 +4,15 @@
 
 Rattle Anything is a planned toolkit for migrating existing software to Rattle, creating new Rattle projects and strengthening proofs in existing ones. The first target is a small Rust function. The long-term goal is a complete application that no longer needs its original runtime.
 
-**Status: planning.** There is no installable CLI, skill, MCP server or test suite yet. No dependencies are needed to read the [execution roadmap](ROADMAP.md). Start with [the first experiment](ROADMAP.md#first-experiment) for the proposed build and validation procedure.
+**Status: feasibility.** The [Rust reference and comparator](FEASIBILITY.md) run locally. No Rattle port has been verified. The [execution roadmap](ROADMAP.md) describes the planned CLI, skill and MCP server, not currently available commands.
+
+From the repository root, with a recent Rust compiler and standard shell utilities:
+
+```sh
+sh feasibility/check-rust.sh
+```
+
+This runs the reference twice, checks all 256 possible byte inputs and rejects six bad recordings. It needs neither a model nor a Rattle installation.
 
 A replay answers “Did these inputs produce the same results?” A proof answers “Does this implementation satisfy this contract under these assumptions?” The toolkit should show both answers, including what was never checked.
 
