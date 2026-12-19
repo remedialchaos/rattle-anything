@@ -13,6 +13,10 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   analyze PACKAGE [--features A,B] [--json]
   plan PACKAGE [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
   harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
+  new DIRECTORY --requirements FILE [--tree PATH --work PATH] [--json]
+  audit DIRECTORY [--tree PATH --work PATH] [--json]
+  strengthen DIRECTORY [--max-input BYTE] [--tree PATH --work PATH] [--json]
+  repair DIRECTORY [--tree PATH --work PATH] [--json]
   specify --work PATH --unit PORT [--json]
   port --work PATH --unit PORT --review SHA256 [--example] [--json]
   prove --candidate --work PATH --unit PORT --tree PATH [--repair] [--attempts 1..3] [--seconds 1..7200] [--json]
@@ -123,6 +127,21 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if matches!(
+        args.first().map(String::as_str),
+        Some("new" | "audit" | "strengthen" | "repair")
+    ) {
+        let err = Command::new("python3")
+            .arg("-B")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/feasibility/rattle/native.py"
+            ))
+            .args(args)
+            .exec();
+        eprintln!("cannot launch native workflow: {err}");
+        return ExitCode::FAILURE;
     }
     if matches!(args.first().map(String::as_str), Some("specify" | "port"))
         || (matches!(args.first().map(String::as_str), Some("prove" | "report"))
