@@ -1,0 +1,9 @@
+#[unconfined]
+fn main() {
+    let mut x: u8 = 0;
+    loop {
+        println!("{},{},{},{},{},{},{},{}", x, fold(x), keep(0, 1), keep(0, 2), keep(1, 1), keep(1, 2), keep(2, 1), keep(2, 2));
+        if x == 255 { break; }
+        x += 1;
+    }
+}

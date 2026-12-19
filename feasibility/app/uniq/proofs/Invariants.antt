@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from native.List use length
+from Rattle.uniq.crate.given use filter-given
+
+-- The stored run is a valid slice. Each copy consumed at least one byte.
+abbrev pub filter {𝓁} : filter-given {𝓁, _}
+filter = record {
+  loop-start = λ now.
+      (now.first + now.size ≤ length now.args.data.now)
+      × (now.copies ≤ now.start);
+  loop-end = λ now.
+      (now.start ≤ now.end) × (now.end ≤ length now.args.data.now);
+}

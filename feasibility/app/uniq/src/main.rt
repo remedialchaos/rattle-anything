@@ -1,0 +1,142 @@
+// Pure decision functions. The driver below is a separately tested process.
+#[total]
+fn fold(x: u8) -> u8
+    ensures low { x < 65 → result ≡ x }
+    ensures letter { 65 ≤ x → x ≤ 90 → result ≡ x + 32 }
+    ensures high { 90 < x → result ≡ x }
+{
+    if x >= 65 && x <= 90 { x + 32 } else { x }
+}
+
+// 0: first of any run. 1: singletons. 2: repeated runs.
+#[total]
+fn keep(mode: u8, copies: usize) -> u8
+    ensures any { mode ≡ 0 → result ≡ 1 }
+    ensures one { mode ≡ 1 → copies ≡ 1 → result ≡ 1 }
+    ensures skip { mode ≡ 1 → 1 < copies → result ≡ 0 }
+    ensures many { mode ≡ 2 → 1 < copies → result ≡ 1 }
+    ensures once { mode ≡ 2 → copies ≡ 1 → result ≡ 0 }
+{
+    if mode == 0 || (mode == 1 && copies == 1) || (mode == 2 && copies > 1) { 1 } else { 0 }
+}
+
+// DRIVER
+use std::io::{self, Read};
+use std::fs;
+
+fn same(data: &[u8], a: usize, b: usize, size: usize, ignore_case: bool) -> bool
+    requires first { a + size ≤ length data.now }
+    requires next { b + size ≤ length data.now }
+{
+    let mut i = 0;
+    while i < size {
+        let x = data[a + i];
+        let y = data[b + i];
+        if x != y && (!ignore_case || fold(x) != fold(y)) { return false; }
+        i += 1;
+    }
+    true
+}
+
+fn emit(out: &mut Vec<u8>, data: &[u8], at: usize, size: usize, copies: usize, mode: u8)
+    requires span { at + size ≤ length data.now }
+{
+    if copies != 0 && keep(mode, copies) != 0 {
+        let mut i = 0;
+        while i < size {
+            out.push(data[at + i]);
+            i += 1;
+        }
+        out.push(10);
+    }
+}
+
+fn filter(data: &[u8], mode: u8, ignore_case: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut first = 0;
+    let mut size = 0;
+    let mut copies = 0;
+    let mut start = 0;
+    while start < data.len() {
+        let mut end = start;
+        while end < data.len() && data[end] != 10 { end += 1; }
+        if copies > 0 && end - start == size && same(data, first, start, size, ignore_case) {
+            copies += 1;
+        } else {
+            emit(&mut out, data, first, size, copies, mode);
+            first = start;
+            size = end - start;
+            copies = 1;
+        }
+        start = end + 1;
+    }
+    emit(&mut out, data, first, size, copies, mode);
+    out
+}
+
+#[unconfined]
+fn load(path: &str) -> io::Result<Vec<u8>> {
+    if path != "-" { return fs::read(path); }
+    let mut bytes = Vec::new();
+    io::stdin().read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+#[unconfined]
+fn failure(path: &str, error: io::Error) -> u8 {
+    if error.kind() == io::ErrorKind::NotFound {
+        eprintln!("uniq: {}: No such file or directory", path);
+    } else {
+        eprintln!("uniq: {}: {}", path, error);
+    }
+    1
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _name = args.next_bytes();
+    let mut mode: u8 = 0;
+    let mut ignore_case = false;
+    let mut paths = 0;
+    let mut input = String::from("-");
+    let mut output = String::from("-");
+    while let Some(arg) = args.next() {
+        if paths == 0 && arg.as_str() == "-i" {
+            ignore_case = true;
+        } else if paths == 0 && arg.as_str() == "-u" {
+            mode = mode | 1;
+        } else if paths == 0 && arg.as_str() == "-d" {
+            mode = mode | 2;
+        } else if paths == 0 && arg.as_str() != "-" && arg.as_str().starts_with("-") {
+            let option = arg.as_str().chars().nth(1).unwrap();
+            eprintln!("uniq: invalid option -- '{}'", option);
+            eprintln!("Try 'uniq --help' for more information.");
+            return 1;
+        } else if paths == 0 {
+            input = arg;
+            paths = 1;
+        } else if paths == 1 {
+            output = arg;
+            paths = 2;
+        } else {
+            eprintln!("uniq: extra operand '{}'", arg.as_str());
+            eprintln!("Try 'uniq --help' for more information.");
+            return 1;
+        }
+    }
+    let data = match load(input.as_str()) {
+        Ok(bytes) => bytes,
+        Err(error) => return failure(input.as_str(), error),
+    };
+    let out = filter(data.as_slice(), mode, ignore_case);
+    let status = if output.as_str() == "-" {
+        io::write_all(1, out.as_slice())
+    } else {
+        fs::write(output.as_str(), out.as_slice())
+    };
+    match status {
+        Ok(()) => 0,
+        Err(error) => failure(output.as_str(), error),
+    }
+}
