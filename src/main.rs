@@ -11,6 +11,9 @@ use std::{
 
 const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   analyze PACKAGE [--features A,B] [--json]
+  adapter analyze python-calendar SOURCE [--json]
+  adapter record python-calendar SOURCE --work PATH [--json]
+  adapter qualify python-calendar SOURCE --work PATH --tree PATH [--json]
   plan PACKAGE [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
   harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
   new DIRECTORY --requirements FILE [--tree PATH --work PATH] [--json]
@@ -118,6 +121,18 @@ fn main() -> ExitCode {
     if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if args.first().is_some_and(|s| s == "adapter") {
+        let err = Command::new("python3")
+            .args(["-I", "-S", "-B"])
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/feasibility/adapters/main.py"
+            ))
+            .args(&args[1..])
+            .exec();
+        eprintln!("cannot launch source adapter: {err}");
+        return ExitCode::FAILURE;
     }
     if matches!(
         args.first().map(String::as_str),

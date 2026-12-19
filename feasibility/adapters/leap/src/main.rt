@@ -1,0 +1,36 @@
+use std::io::Read;
+
+// All four cases are disjoint and together cover every unsigned residue.
+#[total]
+fn isleap(year: u64) -> bool
+    ensures cycle { year % 400 ≡ 0 → result ≡ true }
+    ensures century { year % 400 ≢ 0 → year % 100 ≡ 0 → result ≡ false }
+    ensures fourth { year % 400 ≢ 0 → year % 100 ≢ 0 → year % 4 ≡ 0 → result ≡ true }
+    ensures other { year % 400 ≢ 0 → year % 100 ≢ 0 → year % 4 ≢ 0 → result ≡ false }
+{
+    if year % 400 == 0 { true }
+    else if year % 100 == 0 { false }
+    else { year % 4 == 0 }
+}
+
+// One canonical decimal integer, no delimiter. Divisibility is sign invariant.
+#[unconfined]
+fn main() -> u8 {
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() { return 2; }
+    let mut digits = data.as_slice();
+    if digits.len() == 0 { return 2; }
+    let negative = digits[0] == 45;
+    if negative { digits = digits.split_at(1).1; }
+    if digits.len() == 0 || digits.len() > 128 { return 2; }
+    if digits[0] == 48 && (negative || digits.len() > 1) { return 2; }
+    let modulus: u64 = 400;
+    let mut year: u64 = 0;
+    while let [first, rest @ ..] = digits {
+        if *first < 48 || *first > 57 || year >= modulus { return 2; }
+        year = (year * 10 + ((*first - 48) as u64)) % modulus;
+        digits = rest;
+    }
+    if isleap(year) { println!("true"); } else { println!("false"); }
+    0
+}
