@@ -6,9 +6,11 @@ Rattle Anything is an experimental Rust CLI for planning migrations and comparin
 
 For native Rattle work, audit a project without running it, generate a byte-clamp library from examples, strengthen a bound into an exact guarantee or repair a known proof failure on a copy. Native checks use mathematical examples, not a Rust baseline. Only recognized layouts can be built.
 
+The [application rehearsal](M6.md) compares a standalone Rattle program with a fixed GNU `uniq` caller profile. It tests rollback with candidate-written files and rechecks the replacement before a second switch. It changes only a disposable private caller.
+
 **Optional assistance:** use the [project skill](.agents/skills/rattle-anything/SKILL.md), a local MCP client or an explicitly selected command to stage a proposal. Review it before a separate operator rerun. No provider or account is needed, and the CLI does not send tasks to a provider by default.
 
-**[Propose and recheck an edit](M5.md)** · [Create or audit a Rattle project](M4.md) · [Inspect and repair a port](M3.md) · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
+**[Rehearse an application switch](M6.md)** · [Propose and recheck an edit](M5.md) · [Create or audit a Rattle project](M4.md) · [Inspect and repair a port](M3.md) · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
 From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof and port commands. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
 

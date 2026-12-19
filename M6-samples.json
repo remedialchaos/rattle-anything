@@ -1,0 +1,578 @@
+{
+  "compiler_sha256": "358439cdcbcdf397b0e18b3fbd721932bcc2cd98c2d18a902a64bf4b604cd654",
+  "date": "2026-12-19",
+  "host": "Linux x86_64, Intel Core i5-6500, 15.5 GiB, taskset -c 2 for paired trials",
+  "paired": {
+    "initial": {
+      "benchmark": {
+        "first_launch": {
+          "candidate": {
+            "elapsed_ns": 1774645,
+            "maxrss_kib": 23400
+          },
+          "original": {
+            "elapsed_ns": 1450388,
+            "maxrss_kib": 23400
+          }
+        },
+        "first_launch_scope": "single fresh private copy, advisory DONTNEED, shared libraries may be warm, not gated",
+        "policy": {
+          "allowance_ns": 5000000,
+          "factor": 3,
+          "mad_ratio_limit": 0.25,
+          "median_limit": "max(factor * original, original + allowance_ns)",
+          "memory": "wait4 ru_maxrss KiB may include pre-exec launcher RSS",
+          "order": "one excluded warmup each, then alternating original first on even indices",
+          "p95": "nearest rank",
+          "throughput": "input MiB per median elapsed second including startup",
+          "timeout_ms": 2000,
+          "timing": "warm-cache fresh process launch through wait4, including stdin/stdout IO",
+          "trials_per_binary": 20
+        },
+        "preparation_ns": 447102,
+        "status": "pass",
+        "workloads": {
+          "dense": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [1018791, 967320, 1364934, 1087192, 1122263, 1201112, 1020941, 911356, 1051993, 977378, 931964, 933987, 1048648, 1054578, 1151812, 1285778, 1003534, 1204521, 910382, 962664],
+              "mad_ns": 79799.5,
+              "mad_ratio": 0.07711627767638889,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 1034794.5,
+              "p95_ns": 1285778,
+              "throughput_mib_s": 120.7969311781228
+            },
+            "input_bytes": 131072,
+            "limit_ns": 6512756.0,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1476266, 1469322, 1635518, 1619333, 1580487, 1464521, 1427096, 1324870, 1571972, 1413808, 1346806, 1325878, 1549246, 1753991, 1895858, 1974597, 1797074, 1468586, 1317713, 1590809],
+              "mad_ns": 102762.5,
+              "mad_ratio": 0.06793065107657811,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 1512756.0,
+              "p95_ns": 1895858,
+              "throughput_mib_s": 82.63064235078228
+            },
+            "output_bytes": 1024,
+            "serialization_ns": 71690,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 1067097,
+                "maxrss_kib": 23400
+              },
+              "original": {
+                "elapsed_ns": 1627657,
+                "maxrss_kib": 23400
+              }
+            }
+          },
+          "logs_i": {
+            "args": [
+              "-i"
+            ],
+            "candidate": {
+              "elapsed_ns": [666489, 677460, 790347, 618122, 661158, 774275, 771576, 662593, 707468, 771210, 732307, 751818, 903731, 985075, 848867, 706903, 1235847, 721999, 777216, 641096],
+              "mad_ns": 56443.5,
+              "mad_ratio": 0.07606300008422472,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 742062.5,
+              "p95_ns": 985075,
+              "throughput_mib_s": 21.056177882590752
+            },
+            "input_bytes": 16384,
+            "limit_ns": 6107871.5,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1030135, 956199, 994836, 1263436, 1337966, 985563, 1362285, 1110853, 1012261, 1315285, 1411349, 1104890, 1889527, 1116245, 1046940, 1046392, 1079232, 1157944, 1166092, 954477],
+              "mad_ns": 104323.0,
+              "mad_ratio": 0.09416525291967526,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 1107871.5,
+              "p95_ns": 1411349,
+              "throughput_mib_s": 14.10362122321948
+            },
+            "output_bytes": 8192,
+            "serialization_ns": 26961,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 698702,
+                "maxrss_kib": 23400
+              },
+              "original": {
+                "elapsed_ns": 1081012,
+                "maxrss_kib": 23400
+              }
+            }
+          },
+          "startup": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [596096, 665477, 1176745, 466382, 460435, 544322, 564933, 435342, 539234, 432603, 516238, 483106, 468386, 517581, 680708, 556621, 932053, 569964, 549691, 492344],
+              "mad_ns": 56495.0,
+              "mad_ratio": 0.10427702859842962,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 541778.0,
+              "p95_ns": 932053,
+              "throughput_mib_s": null
+            },
+            "input_bytes": 0,
+            "limit_ns": 5999592.0,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1316080, 1214938, 2688529, 1132615, 932090, 919387, 886953, 1023598, 1373531, 904081, 975586, 901363, 941464, 950342, 944014, 1031962, 1105460, 1291751, 898949, 1360052],
+              "mad_ns": 99436.0,
+              "mad_ratio": 0.09947658644727049,
+              "maxrss_kib": [23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400, 23400],
+              "median_maxrss_kib": 23400.0,
+              "median_ns": 999592.0,
+              "p95_ns": 1373531,
+              "throughput_mib_s": null
+            },
+            "output_bytes": 0,
+            "serialization_ns": 8332,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 595324,
+                "maxrss_kib": 23400
+              },
+              "original": {
+                "elapsed_ns": 1484238,
+                "maxrss_kib": 23400
+              }
+            }
+          }
+        }
+      },
+      "callbacks": 0,
+      "candidate_only": 65,
+      "fallbacks": 0,
+      "restore_and_update_ns": 3975697,
+      "restore_route_ns": 1021775,
+      "rollback_matches": 65,
+      "rollback_with_replay_ns": 175638189
+    },
+    "plan": {
+      "benchmark": {
+        "first_launch": {
+          "candidate": {
+            "elapsed_ns": 2020958,
+            "maxrss_kib": 23388
+          },
+          "original": {
+            "elapsed_ns": 1428335,
+            "maxrss_kib": 23388
+          }
+        },
+        "first_launch_scope": "single fresh private copy, advisory DONTNEED, shared libraries may be warm, not gated",
+        "policy": {
+          "allowance_ns": 5000000,
+          "factor": 3,
+          "mad_ratio_limit": 0.25,
+          "median_limit": "max(factor * original, original + allowance_ns)",
+          "memory": "wait4 ru_maxrss KiB may include pre-exec launcher RSS",
+          "order": "one excluded warmup each, then alternating original first on even indices",
+          "p95": "nearest rank",
+          "throughput": "input MiB per median elapsed second including startup",
+          "timeout_ms": 2000,
+          "timing": "warm-cache fresh process launch through wait4, including stdin/stdout IO",
+          "trials_per_binary": 20
+        },
+        "preparation_ns": 433834,
+        "status": "pass",
+        "workloads": {
+          "dense": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [1047247, 1015283, 969327, 1223073, 1123337, 994063, 1099614, 1267679, 1018169, 1029017, 976062, 981184, 1303205, 2109540, 1337897, 987027, 997097, 959454, 1010098, 891711],
+              "mad_ns": 44031.5,
+              "mad_ratio": 0.04330714469778485,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 1016726.0,
+              "p95_ns": 1337897,
+              "throughput_mib_s": 122.94364460041348
+            },
+            "input_bytes": 131072,
+            "limit_ns": 6539312.5,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [4139470, 1561746, 1371631, 2490513, 4139675, 1648801, 1704183, 1703132, 1430761, 1530415, 1486950, 1378368, 1704470, 1500352, 1635007, 1456052, 1420373, 1543041, 1535584, 1261800],
+              "mad_ns": 114214.0,
+              "mad_ratio": 0.07419805919850582,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 1539312.5,
+              "p95_ns": 4139470,
+              "throughput_mib_s": 81.20508343822323
+            },
+            "output_bytes": 1024,
+            "serialization_ns": 72832,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 1195364,
+                "maxrss_kib": 23388
+              },
+              "original": {
+                "elapsed_ns": 2341223,
+                "maxrss_kib": 23388
+              }
+            }
+          },
+          "logs_i": {
+            "args": [
+              "-i"
+            ],
+            "candidate": {
+              "elapsed_ns": [1049521, 694961, 594992, 594809, 763558, 636363, 666848, 607636, 711394, 606305, 799487, 628322, 671188, 703774, 688482, 749706, 700335, 626503, 677410, 644859],
+              "mad_ns": 41956.5,
+              "mad_ratio": 0.062222396889213834,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 674299.0,
+              "p95_ns": 799487,
+              "throughput_mib_s": 23.172212920381018
+            },
+            "input_bytes": 16384,
+            "limit_ns": 6042033.0,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1628542, 1067841, 1327327, 997960, 1476936, 936962, 1036566, 967700, 1067003, 1043855, 1076646, 987409, 1045567, 1023838, 1136283, 1032118, 1040211, 2184812, 1009010, 907024],
+              "mad_ns": 39343.0,
+              "mad_ratio": 0.03775600196922746,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 1042033.0,
+              "p95_ns": 1628542,
+              "throughput_mib_s": 14.994726654530135
+            },
+            "output_bytes": 8192,
+            "serialization_ns": 28931,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 1061838,
+                "maxrss_kib": 23388
+              },
+              "original": {
+                "elapsed_ns": 1141234,
+                "maxrss_kib": 23388
+              }
+            }
+          },
+          "startup": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [476806, 519934, 726019, 560123, 699497, 527105, 695718, 497224, 676920, 491031, 450725, 548484, 526342, 442253, 699796, 513633, 748287, 535729, 621113, 595371],
+              "mad_ns": 59282.5,
+              "mad_ratio": 0.10935581846002584,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 542106.5,
+              "p95_ns": 726019,
+              "throughput_mib_s": null
+            },
+            "input_bytes": 0,
+            "limit_ns": 5986598.0,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [879479, 1599728, 1090542, 2866362, 1451901, 1407434, 1154606, 888625, 1059241, 882176, 963999, 950718, 970784, 809161, 843779, 922922, 1158929, 894243, 1002412, 1239824],
+              "mad_ns": 105770.5,
+              "mad_ratio": 0.1072072921291144,
+              "maxrss_kib": [23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388, 23388],
+              "median_maxrss_kib": 23388.0,
+              "median_ns": 986598.0,
+              "p95_ns": 1599728,
+              "throughput_mib_s": null
+            },
+            "output_bytes": 0,
+            "serialization_ns": 3939,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 513455,
+                "maxrss_kib": 23388
+              },
+              "original": {
+                "elapsed_ns": 1834550,
+                "maxrss_kib": 23388
+              }
+            }
+          }
+        }
+      },
+      "callbacks": 0,
+      "candidate_only": 65,
+      "fallbacks": 0,
+      "rollback_matches": 0
+    },
+    "reapply": {
+      "benchmark": {
+        "first_launch": {
+          "candidate": {
+            "elapsed_ns": 2022486,
+            "maxrss_kib": 23468
+          },
+          "original": {
+            "elapsed_ns": 1858591,
+            "maxrss_kib": 23468
+          }
+        },
+        "first_launch_scope": "single fresh private copy, advisory DONTNEED, shared libraries may be warm, not gated",
+        "policy": {
+          "allowance_ns": 5000000,
+          "factor": 3,
+          "mad_ratio_limit": 0.25,
+          "median_limit": "max(factor * original, original + allowance_ns)",
+          "memory": "wait4 ru_maxrss KiB may include pre-exec launcher RSS",
+          "order": "one excluded warmup each, then alternating original first on even indices",
+          "p95": "nearest rank",
+          "throughput": "input MiB per median elapsed second including startup",
+          "timeout_ms": 2000,
+          "timing": "warm-cache fresh process launch through wait4, including stdin/stdout IO",
+          "trials_per_binary": 20
+        },
+        "preparation_ns": 723449,
+        "status": "pass",
+        "workloads": {
+          "dense": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [1096532, 1232467, 964020, 982337, 1011916, 976100, 1049036, 1022494, 957829, 903233, 1124829, 879375, 1013748, 2023828, 1122716, 1060142, 1030035, 1229214, 1005289, 949567],
+              "mad_ns": 57196.5,
+              "mad_ratio": 0.056178489590137125,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 1018121.0,
+              "p95_ns": 1232467,
+              "throughput_mib_s": 122.77519076809142
+            },
+            "input_bytes": 131072,
+            "limit_ns": 6511274.5,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1576516, 1375406, 1286810, 1549229, 1417336, 1440696, 1475848, 1460954, 1508912, 1427106, 1488528, 1502732, 1541883, 1836749, 3397270, 1513637, 1529050, 2063161, 1726128, 1812032],
+              "mad_ns": 67910.0,
+              "mad_ratio": 0.04493558251661098,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 1511274.5,
+              "p95_ns": 2063161,
+              "throughput_mib_s": 82.7116450386743
+            },
+            "output_bytes": 1024,
+            "serialization_ns": 94536,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 968234,
+                "maxrss_kib": 23468
+              },
+              "original": {
+                "elapsed_ns": 1673831,
+                "maxrss_kib": 23468
+              }
+            }
+          },
+          "logs_i": {
+            "args": [
+              "-i"
+            ],
+            "candidate": {
+              "elapsed_ns": [663705, 743597, 852018, 699862, 763640, 1549305, 811044, 623119, 643675, 623990, 886104, 763137, 3185024, 993131, 667023, 826635, 629863, 700364, 1131665, 2128513],
+              "mad_ns": 109698.5,
+              "mad_ratio": 0.14369944006230118,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 763388.5,
+              "p95_ns": 2128513,
+              "throughput_mib_s": 20.467953080246822
+            },
+            "input_bytes": 16384,
+            "limit_ns": 6196534.0,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [1269727, 1591448, 1005462, 1204841, 1050149, 2124819, 1488948, 1097335, 1081087, 1159596, 1831921, 1160701, 1648788, 1556438, 1188227, 1022108, 1011590, 1962225, 1103184, 1619563],
+              "mad_ns": 179685.0,
+              "mad_ratio": 0.1501712446115196,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 1196534.0,
+              "p95_ns": 1962225,
+              "throughput_mib_s": 13.058550780838656
+            },
+            "output_bytes": 8192,
+            "serialization_ns": 56262,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 2386154,
+                "maxrss_kib": 23468
+              },
+              "original": {
+                "elapsed_ns": 1396714,
+                "maxrss_kib": 23468
+              }
+            }
+          },
+          "startup": {
+            "args": [],
+            "candidate": {
+              "elapsed_ns": [489162, 452509, 518567, 517019, 473672, 481815, 535540, 438670, 647955, 599240, 549551, 580195, 531235, 550995, 619613, 509835, 553871, 480219, 600199, 520484],
+              "mad_ns": 40371.0,
+              "mad_ratio": 0.07677145701465886,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 525859.5,
+              "p95_ns": 619613,
+              "throughput_mib_s": null
+            },
+            "input_bytes": 0,
+            "limit_ns": 5944754.5,
+            "noisy": false,
+            "original": {
+              "elapsed_ns": [792899, 1011361, 950328, 904314, 830479, 928115, 815558, 785852, 870940, 806617, 849719, 1066866, 957428, 990181, 1002408, 1106546, 961270, 971500, 939181, 971776],
+              "mad_ns": 62130.0,
+              "mad_ratio": 0.06576311623813383,
+              "maxrss_kib": [23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468, 23468],
+              "median_maxrss_kib": 23468.0,
+              "median_ns": 944754.5,
+              "p95_ns": 1066866,
+              "throughput_mib_s": null
+            },
+            "output_bytes": 0,
+            "serialization_ns": 4597,
+            "status": "pass",
+            "warmup": {
+              "candidate": {
+                "elapsed_ns": 482622,
+                "maxrss_kib": 23468
+              },
+              "original": {
+                "elapsed_ns": 1419633,
+                "maxrss_kib": 23468
+              }
+            }
+          }
+        }
+      },
+      "callbacks": 0,
+      "candidate_only": 65,
+      "fallbacks": 0,
+      "restore_and_update_ns": 4537101,
+      "restore_route_ns": 1038031,
+      "rollback_matches": 65,
+      "rollback_with_replay_ns": 172428236
+    }
+  },
+  "pin": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "revision": "2c190755c17619b912551f1999ea0271c0882faf",
+  "sha256": {
+    "candidate": "d98ccb182e435db54246b6953ddd993c629802e0e13650a25b174bd975af8ea2",
+    "original": "d41e6d21d82a59878ce50fd5a8ec60d0ca33e107b52d6f633fa40bddb953a764"
+  },
+  "unpaired_during_build": {
+    "policy": {
+      "allowance_ns": 5000000,
+      "factor": 3,
+      "mad_ratio_limit": 0.25,
+      "median_limit": "max(factor * original, original + allowance_ns)",
+      "memory": "wait4 ru_maxrss KiB may include pre-exec launcher RSS",
+      "order": "one excluded warmup each, then alternating original first on even indices",
+      "p95": "nearest rank",
+      "throughput": "input MiB per median elapsed second including startup",
+      "timeout_ms": 2000,
+      "timing": "warm-cache fresh process launch through wait4, including stdin/stdout IO",
+      "trials_per_binary": 20
+    },
+    "preparation_ns": 479377,
+    "status": "inconclusive",
+    "workloads": {
+      "dense": {
+        "args": [],
+        "input_bytes": 131072,
+        "noisy": true,
+        "original": {
+          "elapsed_ns": [6502024, 8387345, 3544095, 3755733, 9139362, 10055941, 7188240, 2814883, 2157193, 2367904, 3125326, 2971921, 4262843, 2515137, 3936011, 1897689, 1835698, 1520629, 5250864, 2862691],
+          "mad_ns": 1072162.0,
+          "mad_ratio": 0.3215157657613757,
+          "maxrss_kib": [17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112],
+          "median_maxrss_kib": 17112.0,
+          "median_ns": 3334710.5,
+          "p95_ns": 9139362,
+          "throughput_mib_s": 37.48451327334112
+        },
+        "output_bytes": 1024,
+        "serialization_ns": 126158,
+        "status": "inconclusive",
+        "warmup": {
+          "original": {
+            "elapsed_ns": 8796185,
+            "maxrss_kib": 17112
+          }
+        }
+      },
+      "logs_i": {
+        "args": [
+          "-i"
+        ],
+        "input_bytes": 16384,
+        "noisy": false,
+        "original": {
+          "elapsed_ns": [3723008, 1062143, 5570750, 6896976, 2950780, 4596442, 1163105, 4573334, 3616426, 3545590, 1217580, 3774863, 3790238, 2466215, 2963591, 2938429, 4973306, 4623722, 3028706, 6151243],
+          "mad_ns": 915171.0,
+          "mad_ratio": 0.24938462557194466,
+          "maxrss_kib": [17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112],
+          "median_maxrss_kib": 17112.0,
+          "median_ns": 3669717.0,
+          "p95_ns": 6151243,
+          "throughput_mib_s": 4.25782151593706
+        },
+        "output_bytes": 8192,
+        "serialization_ns": 38129,
+        "status": "pass",
+        "warmup": {
+          "original": {
+            "elapsed_ns": 4208580,
+            "maxrss_kib": 17112
+          }
+        }
+      },
+      "startup": {
+        "args": [],
+        "input_bytes": 0,
+        "noisy": true,
+        "original": {
+          "elapsed_ns": [3601748, 3018393, 4933272, 2896580, 2254729, 2082997, 5780795, 2106194, 3130202, 2684873, 2200213, 2990171, 3620210, 4623239, 4062973, 2309731, 5652420, 2750590, 4397761, 1667912],
+          "mad_ns": 776811.0,
+          "mad_ratio": 0.258567937364069,
+          "maxrss_kib": [17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112, 17112],
+          "median_maxrss_kib": 17112.0,
+          "median_ns": 3004282.0,
+          "p95_ns": 5652420,
+          "throughput_mib_s": null
+        },
+        "output_bytes": 0,
+        "serialization_ns": 3897,
+        "status": "inconclusive",
+        "warmup": {
+          "original": {
+            "elapsed_ns": 32958846,
+            "maxrss_kib": 17112
+          }
+        }
+      }
+    }
+  },
+  "warm_samples": "Indexed in launch order for each role (nanoseconds and KiB). RSS includes launcher high-water mark."
+}
