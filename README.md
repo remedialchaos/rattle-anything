@@ -4,7 +4,9 @@
 
 Rattle Anything is an experimental Rust CLI for planning migrations and comparing a Rust reference with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The manual port workflow adds reviewed drafts, a bounded repair loop and replay for three fixed examples: a clamp, a byte validator returning `Result` and a loop counting nonzero bytes. It does not translate arbitrary code or change callers.
 
-**[Inspect and repair a port](M3.md)** · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
+For native Rattle work, audit a project without running it, generate a byte-clamp library from examples, strengthen a bound into an exact guarantee or repair a known proof failure on a copy. Native checks use mathematical examples, not a Rust baseline. Only recognized layouts can be built.
+
+**[Create or audit a Rattle project](M4.md)** · [Inspect and repair a port](M3.md) · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
 From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof and port commands. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
 
@@ -12,6 +14,7 @@ From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and P
 scratch=$(mktemp -d)
 export CARGO_TARGET_DIR="$scratch/target"
 cargo run --offline --locked -- plan tests/fixtures/branches
+cargo run --offline --locked -- audit feasibility/rattle/scale --symbol scale::clamp
 cargo run --offline --locked -- doctor
 cargo run --offline --locked -- record --unit all --work "$scratch/records"
 cargo run --offline --locked -- report --work "$scratch/records"

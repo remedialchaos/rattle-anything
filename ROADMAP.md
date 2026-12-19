@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance)**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance) · [M4 native projects passed locally](M4.md#local-acceptance)**
 
-The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. Next is [M4](#m4-support-new-and-existing-rattle-projects): new and existing Rattle projects. Independently protected approvals and production switching remain open.
+The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. Next is [M5](#m5-add-provider-independent-assistance): provider-independent assistance. Independently protected approvals and production switching remain open.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
@@ -262,6 +262,8 @@ Validate every patch against the frozen tree before executing build steps. Rejec
 - **Strengthening:** propose the smallest contract improvement with counterexamples and a caller impact report. Recheck callers and imported lemmas, rerun available examples and compare the before/after assumption inventory.
 
 **Pass:** a new library builds from its documented requirements, a deliberately broken existing proof is repaired without weakening its statement, and an attempted incompatible precondition change identifies the affected callers. Neither path fabricates Rust replay evidence.
+
+**Local result:** [M4 walkthrough and evidence](M4.md#local-acceptance). Generated and proved the byte-clamp family, added an exact result clause to the bound-only library, rechecked the observer and repaired two failed obligations without editing the statements. Rejected an incompatible input limit with caller names and a concrete witness. Other projects receive static findings only. Native examples do not count as migration replay.
 
 ### M5. Add provider-independent assistance
 
