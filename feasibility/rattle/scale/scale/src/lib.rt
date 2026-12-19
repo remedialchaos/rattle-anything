@@ -1,0 +1,11 @@
+#[total]
+pub fn clamp(x: u8) -> u8
+    ensures bound { result ≤ specs.limit }
+{
+    if x > 80 { 80 } else { x }
+}
+
+#[total]
+pub fn maximum() -> u8 {
+    clamp(255)
+}

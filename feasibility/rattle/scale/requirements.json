@@ -1,0 +1,9 @@
+{
+  "kind": "byte-clamp-v1",
+  "library": "scale",
+  "limit": 80,
+  "examples": [[0, 0], [79, 79], [80, 80], [81, 80], [255, 80]],
+  "counterexample": [81, 81],
+  "errors": "none for u8",
+  "non_goals": ["Parsing text", "Signed or floating-point inputs", "Proving the I/O shell total"]
+}

@@ -1,0 +1,10 @@
+from Prim.Native.Nat use min, ℕ, ◌≤◌
+
+abbrev pub limit : ℕ
+limit = 80
+
+abbrev pub clip : ℕ → ℕ
+clip x = min x limit
+
+pub bounded : (x : ℕ) → clip x ≤ limit
+bounded x = omega

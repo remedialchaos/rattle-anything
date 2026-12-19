@@ -42,12 +42,22 @@ def build(root, folder, tree, files, result, stage, deadline):
     # Different output paths force downstream proof actions after incremental success.
     prefix = f"frozen/{result['run']}/" if stage == 'final' else ''
     inputs = {(prefix + k if k.startswith(crate + '/') else k): v for k, v in files.items()}
-    target = f'//{prefix}{crate}:{crate}'
+    return native_build(root, folder, tree, inputs, result, stage, deadline, unit=unit,
+                        candidate=identity(files), package=prefix + crate)
+
+
+def native_build(root, folder, tree, inputs, result, stage, deadline, *, unit, candidate,
+                 package, library=None):
+    """Shared full-project verifier. Callers first restrict and freeze the entire input tree."""
+    artifact = f"{package}/{package.split('/')[-1]}"
+    target = f"//{package}:{package.split('/')[-1]}"
     cmd = invocation(target)
+    if library:
+        cmd.append(f"//{library}:{library.split('/')[-1]}")
     cmd.insert(1, '--ignore_all_rc_files')
     cmd.insert(-1, f'--override_module=rattle={tree / "rattle"}')
     log = folder / f'{stage}.log'
-    action = dict(stage=stage, target=target, candidate=identity(files),
+    action = dict(stage=stage, target=target, candidate=candidate,
                   argv=[arg.replace(str(tree), '$TREE') for arg in cmd])
     result['builds'].append(action)
     materialize(root, inputs)
@@ -66,7 +76,14 @@ def build(root, folder, tree, files, result, stage, deadline):
             action.update(category=category, goals=goals)
             return None
         output = root / 'bazel-bin'
-        artifact = f'{prefix}{crate}/{crate}'
+        if library:
+            stem = output / library / library.split('/')[-1]
+            artifacts = {}
+            for extension in ('contracts', 'theorem', 'typing'):
+                path = stem.with_suffix('.' + extension)
+                require(path.stat().st_size > 0, 'empty library ' + extension)
+                artifacts[extension] = digest(path)
+            action['library'] = artifacts
         image = executable(0, output, artifact, result['compiler_sha256'])
         action.update(theorem_sha256=digest((output / artifact).with_suffix('.theorem')),
                       verdict_sha256=sha256(image).hexdigest())

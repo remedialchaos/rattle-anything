@@ -1,0 +1,17 @@
+#[total]
+fn reading(x: u8) -> u8 {
+    scale::clamp(x)
+}
+
+#[unconfined]
+fn main() {
+    let mut x: u8 = 0;
+    loop {
+        println!("{},{}", x, reading(x));
+        if x == 255 {
+            break;
+        }
+        x += 1;
+    }
+    println!("max,{}", scale::maximum());
+}
