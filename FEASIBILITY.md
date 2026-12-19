@@ -1,17 +1,19 @@
-# Feasibility decision: Rust checks pass, Rattle bootstrap blocked
+# Feasibility: standalone checks pass, compiler trial underway
 
-**2026-12-19 · Fixture revision `9bc820a` · [Execution order](ROADMAP.md#first-work-queue)**
+**2026-12-19 · [Execution order](ROADMAP.md#first-work-queue) · Rust fixtures `9bc820a`, `8eb8d51` · External fixtures `4489d76`**
 
-Proceed with the source-side experiment. **Do not bootstrap on either available runner.** No Rattle code was compiled or run. There is no proof verdict, migration level or qualified switching mechanism yet.
+The Rust reference matches the policy on every byte. Both AnTT kernels accepted the standalone mathematical specification and the checker rejected a wrong cap. **Neither result verifies the Rattle implementation.** The proof-enabled external build remains the deciding experiment.
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
-| 01: pin and qualify a runner | Blocked | Upstream revision confirmed. The x86-64 host has 15.51 GiB RAM and no Bazel. The alternative host is Linux aarch64. |
-| 02: bootstrap and smoke checks | Not run | Requires a qualified x86-64 Linux runner. |
-| 03 and 03b: external proof, identity and call routes | Not run | The proof settings and foreign-caller restriction were inspected in source only. |
-| 04: exhaustive Rust reference | Pass | Two independent executions emitted the same 256 ordered rows and matched the mathematical reference. |
-| 08a: strict comparison | Pass | All six negative controls were rejected. Deliberately broken comparator and reference variants failed. |
-| 05 onward: integrated migration | Blocked | Requires 03b as well as 08a. No candidate binary exists. |
+| 01: pinned tools | Trial only | Full pinned tree, exact nightly and musl target, Bazel 9.3.1. RAM below upstream guidance. |
+| 02: source bootstrap and smoke tests | Started | Local offline Stage 0 started. No compiler verdict or smoke results yet. |
+| Standalone model | Pass | Both kernels, fresh cache twice. Wrong cap and missing proof rejected. |
+| External project configuration | Pass | Both targets analyzed. Omitted target detected. No actions executed. |
+| 03 and 03b: external proof, identity and call routes | Blocked | Require compiler and smoke checks. No verified switch. |
+| 04 and 08a: exhaustive Rust replay | Pass | Two runs, 256 ordered rows each. All six negative controls rejected. |
+| Source, integrity and process pilots | Pass in isolation | Real function replay, sequence faults, changed approvals, process errors and state recovery. |
+| Integrated migration | Blocked | No Rattle executable compared. No migration level awarded. |
 
 ## Reproduce 04 and 08a
 
@@ -23,9 +25,68 @@ Observed both times: exit 0, empty stderr, 1,828 stdout bytes, SHA-256 `2f1c4d5a
 
 The six rejected inputs omitted 255, repeated 100, changed the result at 100 to 99, appended an extra corpus, encoded zero with an extra leading digit, and supplied identical wrong recordings. In temporary copies, returning 99 above the threshold failed at 101, bypassing reference validation accepted identical wrong outputs, and bypassing comparison accepted the missing row. The suite caught all three mutations. No test suite existed before this experiment. One positive replay and six negative controls were added, none removed. An integrated run including compilation took 0.285 seconds. This is not a performance benchmark.
 
-## Why bootstrap stopped
+## Additional bootstrap-independent experiments
 
-The [pinned build instructions](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md) call for 32 GiB for source bootstrap. Local preflight found four logical CPUs, Linux 7.0 on x86-64, AVX2 and x86-64-v3 support, approximately 8.5 GiB available RAM and 588 GiB free storage. GCC 13.3, Bash 5.2, coreutils 9.4 and rustup are available. No `bazel`, `bazelisk` or `rattle` on PATH. The [AnTT toolchain](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/rust-toolchain.toml) pins `nightly-2026-08-15`, not a floating nightly. Neither extra swap nor proof skipping qualifies the machine. No tools or services were installed.
+Run from the project root with Python 3.11+, `rustc` and a linker:
+
+```sh
+python3 -B feasibility/source/run.py ../rust-anything
+python3 -B feasibility/boundary.py
+```
+
+- [Source pilot](feasibility/source/README.md): two lexical plans agreed on 97 units in two modules. A digest-pinned header predicate matched nine cases. The analyzer cannot resolve a complete Rust program. It invalidates conservatively and qualifies no switch. The sequence fixture used 22 boundary cases, 64 generated cases and 32 fresh holdouts per candidate. Both faulty counters satisfied the weak bounds but failed the full model, first at lengths 4097 and 4098 respectively.
+- [Patch and evidence pilot](feasibility/boundary.py): accepted a known equivalent body edit, rejected changes to the contract, driver, baseline, path or policy, a stale edit and a symlink. Altered model, truncated corpus, forged observation with a matching local digest, and a different executable producing identical bytes all failed against separate in-memory approvals. This is a fixed fixture with an allowlist, not a general patch engine or hardened executor. In a separate Linux mount namespace trial a draft write succeeded while both direct and symlink writes to a read-only approval file failed.
+- [Process pilot](feasibility/boundary.rs): Rust only. Exercised arguments, binary stdin, byte-exact stdout, stderr and exit status, timeout, file state across restarts, incompatible version rejection and recovery. Twelve alternating pairs gave medians of 4.026 ms for one row and 5.326 ms for 256 rows under load, including process startup. No Rattle performance or ABI inference. The three Rust probes together took 3.024 s on this run, versus 0.285 s for the original byte suite alone. Two new Rust-side probe groups, none removed.
+
+## Runner and pin
+
+The [pinned build instructions](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md) call for 32 GiB for source bootstrap. **Go for a bounded low-memory experiment, not runner qualification.** Linux 7.0.0, x86-64-v3 with AVX2, four logical CPUs, 15.51 GiB RAM, about 7 to 9 GiB available at preflight, over 570 GiB free disk. GCC 13.3, Bash 5.2 and GNU coreutils 9.4. No system swap tuning, replacement compiler or remote runner.
+
+Use fresh private directories on a trusted host. Set `work` to an absolute path outside this repository, isolate HOME, Cargo, rustup, Bazelisk and temporary files, and install Bazelisk on the private PATH as `bazel`. Tested v1.31.0 Linux amd64, SHA-256 `37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1`, with signed Bazel 9.3.1. The [AnTT toolchain](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/rust-toolchain.toml) selected `nightly-2026-08-15` (`d453bdd8f`). No floating compiler selection.
+
+```bash
+set -euo pipefail
+: "${work:?set work to a private absolute directory}"
+pin=3237c1496bb7566637d2bacf51c67d8c984d4e56
+tree=$work/upstream
+git init "$tree"
+git -C "$tree" fetch --depth=1 https://github.com/anthropics/rattle.git "$pin"
+git -C "$tree" checkout --detach FETCH_HEAD
+test "$(git -C "$tree" rev-parse HEAD)" = "$pin"
+export CARGO_TARGET_DIR=$work/antt-target RUSTC_WRAPPER=''
+(cd "$tree/antt"
+ rustup target add x86_64-unknown-linux-musl
+ cargo fetch --locked
+ cargo build -j 2 --offline --locked --release -p antt -p antt-core \
+   --config profile.release.lto=false --config profile.release.codegen-units=16)
+export PATH=$CARGO_TARGET_DIR/release:$PATH
+```
+
+## Standalone model and external configuration
+
+```bash
+python3 -B feasibility/rattle/emit.py "$tree" "$work/pilot"
+python3 -B feasibility/rattle/check-spec.py "$work/pilot"
+python3 -B feasibility/rattle/check-plan.py "$work/pilot"
+```
+
+[Generation](feasibility/rattle/emit.py) refuses a different revision, tracked source edits or an existing output directory. It emits a standalone specification and an external Bazel module with a direct-call sentinel and a separate percentage program. No ambient upstream `user.bazelrc` import is needed for this trial. The projects were generated early for **analysis only**. Do not treat them as approved inputs to the later clean build.
+
+[Model check](feasibility/rattle/check-spec.py): `percent n = min n 100` for natural numbers, with unchanged and capped theorems meeting at 100. Both `antt-core` kernels checked 156 items with the `nat` native extension enabled. Five items used native answers. The theorem reports listed no axioms. This trusts AnTT, its native arithmetic and the tools that built it. It says nothing about the lowering, driver or byte implementation. Changing only the definition to 99 produced `TacticRefused` on **both** theorems at `n = 100`, `percent n = 99`. Replacing a proof with a hole also returned 1. A new empty cache restored both passes. The model source SHA-256 was `9f9a07b4353ff25416aa2e77d2ec0f015a5a2f8f6bb1de0e3bf402696c7a5cfe` in both projects. Standalone release build: 25m02s including contention, peak process RSS 4,583,932 KiB. Four cold model checks: 4.59 s.
+
+[Bazel plan check](feasibility/rattle/check-plan.py): `build --nobuild` worked in upstream `tests/outside` and on the two generated targets. The latter took 24.35 s. `aquery` reported one `RattleTheorem`, `RattleVerdict` and `RattlePublish` action per target. Repeating with only the sentinel correctly failed the two-target expectation. The paired queries took 47.27 s. These are planned actions, not successful verdicts. Inspect the exclusions in `library/core` and `library/std` for actual reachability before claiming aggregate coverage.
+
+## Bootstrap trial
+
+From a fresh `rattle/build` in the dedicated tree, launch upstream `./bootstrap.sh` with **no compiler argument**. The script deletes stage directories on startup. Do not rerun over a partial build without considering its recovery path. Give only this trial a private Cargo configuration with two jobs, release `lto = false`, `codegen-units = 16` and `overflow-checks = true`. Keep upstream's required package debug assertions. This profile differs from the normal optimized build. Do not assume artifact identity with a default release.
+
+```bash
+(cd "$tree/rattle"
+ export CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 JOBS=2 JOB_MEMORY=2 RAYON_NUM_THREADS=2
+ timeout 8h ./bootstrap.sh)
+```
+
+The actual trial enforced the eight-hour limit via a transient user service, private network and temporary directory, hidden home, read-only sources and writable private tools and build outputs. CPU affinity two cores, quota 175%, nice 12, memory high 4.5 GiB, hard limit 5.5 GiB, swap limit 3.5 GiB. The reference stage can retry large jobs singly. The monitor reserves 100 GiB free and stops on an hour without output or new artifacts. Do not impose a virtual address-space limit on AnTT. Stage 0 builds a separate musl AnTT. Successful bootstrap requires byte-identical stages 4 and 5. Even then, upstream does **not** prove the compiler itself.
 
 ### What the pinned source already tells us
 
@@ -33,28 +94,18 @@ The [pinned build instructions](https://github.com/anthropics/rattle/blob/3237c1
 - The [guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md) requires `proved = False` when foreign code calls into the program. The [ABI documentation](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/abi/ffi/README.md) describes calling conventions, not a proof for the combined executable. Exclude an in-process Rust caller from verified switching at this pin. Test a separate process first. No process route has passed yet.
 - The [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) makes machine, kernel behavior, build and cache assumptions. A CPU feature check or kernel version alone cannot discharge them. Use trusted inputs in an isolated workspace and record the assumptions.
 
-## Resume at 01, then 02
+## After bootstrap, not yet passed
 
-On a trusted x86-64-v3 Linux build host, confirm at least 32 GiB of memory available to the build, adequate disk for the checkout and build, working network for provisioning, GCC, rustup, Bash, GNU coreutils and Bazelisk as `bazel` with the pinned [Bazel 9.3.1](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/.bazelversion). Check container limits, not only host totals. Use the [M0 limits](ROADMAP.md#m0-establish-the-real-toolchain). Record runner and tool versions before a go decision.
-
-The following recipe is **pending**, not a record of commands completed. Use a fresh private directory, isolated caches and no inherited credentials. The bootstrap replaces its own build stages. Provision rustup targets only in the dedicated runner environment.
+Before running a candidate, require successful bootstrap, then run the following smoke checks within the [M0 limits](ROADMAP.md#m0-establish-the-real-toolchain):
 
 ```bash
-set -euo pipefail
-pin=3237c1496bb7566637d2bacf51c67d8c984d4e56
-git init upstream
-cd upstream
-git fetch --depth=1 https://github.com/anthropics/rattle.git "$pin"
-git checkout --detach FETCH_HEAD
-test "$(git rev-parse HEAD)" = "$pin"
-(cd antt && rustup target add x86_64-unknown-linux-musl)
-cd rattle
-timeout 8h ./bootstrap.sh
+cd "$tree/rattle"
+diff --recursive --brief build/stage4 build/stage5
 sha256sum build/rattle
-printf 'hello\n' > ../expected
-timeout 45m bazel run //tests/programs/cat < ../expected > ../actual
-cmp ../expected ../actual
+printf 'hello\n' > "$work/expected"
+timeout 45m bazel run //tests/programs/cat < "$work/expected" > "$work/actual"
+cmp "$work/expected" "$work/actual"
 timeout 45m bazel test //tests/runner/stack:stack_test
 ```
 
-Stop on a failed command. Keep a log with elapsed time, peak memory, compiler digest and test results. Enforce the overall probe budget independently of the per-command ceilings. Then build a **new** minimal external module using the [outside example](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/outside), updating both the module override and `.bazelrc` import. A configuration-only build is not proof evidence. Require a true claim, a rejected false claim on the same symbol and a fresh successful rebuild before the identity and process probes. Keep the integrated port blocked until those results are recorded.
+Stop on any failure. Generate a new external workspace. Require a true sentinel claim, a rejected false claim on the same symbol and a fresh successful full build. Only then probe symbol coverage, identity and process behavior. The standalone model, planned actions and Rust simulations do not replace any of those gates.
