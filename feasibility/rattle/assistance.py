@@ -146,7 +146,8 @@ def assist(args):
     with migration.workspace(args) as home:
         if args.patch:
             return submit(args, home, bounded(args.patch))
-        if not args.send and proposal_path(home, args.run).exists():
+        if os.path.lexists(proposal_path(home, args.run)):
+            require(not args.send, 'proposal already staged, refusing another export')
             return pending(args, home)[0]
         packet = task(args, home)[0]
     if not args.send:

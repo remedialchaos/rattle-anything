@@ -103,6 +103,9 @@ print(json.dumps(dict(run=p['run'],base=p['base'],files={key:text})))'''
         self.assertEqual(set(self.preview['files']), {KEY})
         self.assertEqual(result['status'], 'proposed')
         self.assertEqual(self.cli('assist', '--run', RUN), result)
+        seen.write_text('no second export')
+        self.cli('assist', '--run', RUN, '--send', '--exec', sys.executable, '-B', '-c', program, seen, status=1)
+        self.assertEqual(seen.read_text(), 'no second export')
         self.assertFalse((self.home / 'runs').exists())
 
 
