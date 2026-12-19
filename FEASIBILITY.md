@@ -1,4 +1,4 @@
-# Feasibility: standalone checks pass, compiler trial underway
+# Feasibility: local source bootstrap and standalone checks pass
 
 **2026-12-19 · [Execution order](ROADMAP.md#first-work-queue) · Rust fixtures `9bc820a`, `8eb8d51` · External fixtures `4489d76`**
 
@@ -7,7 +7,7 @@ The Rust reference matches the policy on every byte. Both AnTT kernels accepted 
 | Gate | Result | Evidence |
 | --- | --- | --- |
 | 01: pinned tools | Trial only | Full pinned tree, exact nightly and musl target, Bazel 9.3.1. RAM below upstream guidance. |
-| 02: source bootstrap and smoke tests | Started | Local offline Stage 0 started. No compiler verdict or smoke results yet. |
+| 02: source bootstrap | Pass | All six stages completed in 8h33m19s. Final two builds byte-identical. Smoke tests in progress. |
 | Standalone model | Pass | Both kernels, fresh cache twice. Wrong cap and missing proof rejected. |
 | External project configuration | Pass | Both targets analyzed. Omitted target detected. No actions executed. |
 | 03 and 03b: external proof, identity and call routes | Blocked | Require compiler and smoke checks. No verified switch. |
@@ -83,10 +83,24 @@ From a fresh `rattle/build` in the dedicated tree, launch upstream `./bootstrap.
 ```bash
 (cd "$tree/rattle"
  export CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 JOBS=2 JOB_MEMORY=2 RAYON_NUM_THREADS=2
- timeout 8h ./bootstrap.sh)
+ timeout 16h ./bootstrap.sh)
 ```
 
-The actual trial enforced the eight-hour limit via a transient user service, private network and temporary directory, hidden home, read-only sources and writable private tools and build outputs. CPU affinity two cores, quota 175%, nice 12, memory high 4.5 GiB, hard limit 5.5 GiB, swap limit 3.5 GiB. The reference stage can retry large jobs singly. The monitor reserves 100 GiB free and stops on an hour without output or new artifacts. Do not impose a virtual address-space limit on AnTT. Stage 0 builds a separate musl AnTT. Successful bootstrap requires byte-identical stages 4 and 5. Even then, upstream does **not** prove the compiler itself.
+The first eight hours were a time target. The running trial was explicitly extended to a 16-hour ceiling without restarting or increasing its resource limits. It used a transient user service, private network and temporary directory, hidden home, read-only sources and writable private tools and build outputs. CPU affinity two cores, quota 175%, nice 12, memory high 4.5 GiB, hard limit 5.5 GiB, swap limit 3.5 GiB. The reference stage can retry large jobs singly. The monitor reserves 100 GiB free and stops on an hour without output or new artifacts. Do not impose a virtual address-space limit on AnTT. Stage 0 builds a separate musl AnTT. Successful bootstrap requires byte-identical stages 4 and 5. Even then, upstream does **not** prove the compiler itself.
+
+### Observed result
+
+The unmodified pinned script exited 0 in **8h33m19s**. Observed peak cgroup memory was 4,609 MiB, peak swap 3,155 MiB, and the completed `rattle/build` tree occupied 7.3 GiB. Peaks need not coincide. This is evidence for one specific runner, build profile and workload, not a new minimum memory requirement. The standalone checker and upstream checkout are separate from those disk figures.
+
+| Stage | Approximate wall time | Evidence |
+| --- | ---: | --- |
+| 0 | 21 min | musl AnTT built and sources generated. |
+| 1 | 6h48m | Backend theorem check accepted seven declarations without holes. 509 syntax batches, 76 crates, 2,679 MIR batches, then 418 code pieces. One piece exceeded 2 GiB on the parallel pass and succeeded on the upstream serial retry. |
+| 2 | 58 min | Full 209-crate compiler with prover and linked image. |
+| 3 | 15 min | Development compiler built by Stage 2. |
+| 4 and 5 | 12 min combined | Both optimized builds completed. The upstream comparison and a separate recursive diff passed. |
+
+`build/stage4/rattle`, `build/stage5/rattle` and the installed-in-tree `build/rattle` matched SHA-256 `358439cdcbcdf397b0e18b3fbd721932bcc2cd98c2d18a902a64bf4b604cd654`. No global compiler was installed. Stage 1 reported 11 uncompiled functions mapping to ten distinct paths and passed the upstream allowlist check. The reference front end, native extensions, cache, bootstrap script and toolchain are trust assumptions. See [bootstrap trust and stages](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/bootstrap/README.md). Neither self-consistency nor the backend proof establishes correctness of the entire compiler.
 
 ### What the pinned source already tells us
 
@@ -94,7 +108,7 @@ The actual trial enforced the eight-hour limit via a transient user service, pri
 - The [guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md) requires `proved = False` when foreign code calls into the program. The [ABI documentation](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/abi/ffi/README.md) describes calling conventions, not a proof for the combined executable. Exclude an in-process Rust caller from verified switching at this pin. Test a separate process first. No process route has passed yet.
 - The [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) makes machine, kernel behavior, build and cache assumptions. A CPU feature check or kernel version alone cannot discharge them. Use trusted inputs in an isolated workspace and record the assumptions.
 
-## After bootstrap, not yet passed
+## Smoke and external checks
 
 Before running a candidate, require successful bootstrap, then run the following smoke checks within the [M0 limits](ROADMAP.md#m0-establish-the-real-toolchain):
 
