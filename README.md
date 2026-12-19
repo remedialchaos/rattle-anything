@@ -2,21 +2,22 @@
 
 **Port one piece at a time. Compare it with the original. Prove the properties that matter.**
 
-Rattle Anything is an experimental Rust CLI for comparing a Rust reference with a checked Rattle implementation. It currently supports two hand-written ports: `clamp_percent` for every byte and `count_nonzero` for sampled byte sequences. It does not translate arbitrary code or change callers.
+Rattle Anything is an experimental Rust CLI for planning migrations and comparing a Rust reference with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The proof demo supports two hand-written ports: `clamp_percent` for every byte and `count_nonzero` for sampled byte sequences. It does not translate arbitrary code or change callers.
 
-**[Run the two-port tutorial](M1.md)** · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
+**[Plan a Rust migration](M2.md)** · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
-From a clean checkout on Linux with Git, Rust edition 2024, a linker and Python 3.11+:
+From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof demo. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
 
 ```sh
 scratch=$(mktemp -d)
 export CARGO_TARGET_DIR="$scratch/target"
+cargo run --offline --locked -- plan tests/fixtures/branches
 cargo run --offline --locked -- doctor
 cargo run --offline --locked -- record --unit all --work "$scratch/records"
 cargo run --offline --locked -- report --work "$scratch/records"
 ```
 
-These commands record **Rust only**. For a smaller check without Cargo, `sh feasibility/check-rust.sh` checks 256 rows and rejects six bad recordings. Neither path needs Rattle or a model. The [full demo](M1.md#run-both-proofs-and-every-control) needs the pinned, bootstrapped compiler and Bazel. Run `cargo test --offline --locked` and `python3 -B tests/check-demo.py "$CARGO_TARGET_DIR/debug/rattle-anything"` after the quick start to exercise the CLI.
+The plan is read-only. The demo commands record **Rust only**. For a smaller check without Cargo, `sh feasibility/check-rust.sh` checks 256 rows and rejects six bad recordings. Neither path needs Rattle or a model. The [full demo](M1.md#run-both-proofs-and-every-control) needs the pinned, bootstrapped compiler and Bazel. Run `cargo test --offline --locked`, `python3 -B tests/check-analysis.py "$CARGO_TARGET_DIR/debug/rattle-anything"` and `python3 -B tests/check-demo.py "$CARGO_TARGET_DIR/debug/rattle-anything"` after the quick start to exercise the CLI.
 
 A replay answers “Did these inputs produce the same results?” A proof answers “Does this implementation satisfy this contract under these assumptions?” Changing the cap and its contract to 99 passed its own proof. Replay caught the wrong answer at input 100. That is why the CLI reports these results separately.
 

@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result)**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results)**
 
-The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. Next is [M2](#m2-analyze-a-real-rust-module-and-plan-a-safe-order): move from fixed selections to a dependency-aware inventory and plan. Independently protected approvals and production switching remain open.
+The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. Next is [M3](#m3-generate-specifications-ports-and-proofs): reviewed specifications and bounded port and proof changes. Independently protected approvals and production switching remain open.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
@@ -212,6 +212,8 @@ Require exactly `hello` followed by a newline on program stdout, successful exit
 **Pass:** 256/256 byte inputs, a checked total contract, the companion loop passing with separate invariant and termination failures demonstrated, and all negative controls detected without an agent or network calls to a model. The original checkout is unchanged. A reviewer can reproduce the decision from the documented inputs.
 
 ### M2. Analyze a real Rust module and plan a safe order
+
+**Local result:** [Read-only CLI and acceptance evidence](M2.md#acceptance-results). One primary target per package, syntax-level unknowns retained, no trusted build execution or switch authority.
 
 **Owner:** source adapter and planner. **Depends on:** M1 record format. **Output:** read-only inventory, compatibility report, dependency-aware plan and generated harnesses.
 
