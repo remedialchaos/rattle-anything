@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · M1 not complete**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result)**
 
-The [byte pilot](FEASIBILITY.md#smoke-and-external-checks) demonstrates the basic path. Next, repeat it for the companion loop and package the evidence in a CLI. A developer should be able to reproduce its behavior comparison, inspect its contract, rerun the actual proof checker, and see a wrong implementation rejected. Build that path before a general translator, plugin system or agent integration.
+The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. Next is [M2](#m2-analyze-a-real-rust-module-and-plan-a-safe-order): move from fixed selections to a dependency-aware inventory and plan. Independently protected approvals and production switching remain open.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
@@ -147,7 +147,7 @@ Run approved builds against immutable inputs with a private output directory, a 
 
 ### Proposed command surface
 
-These are design targets, **not installation or usage instructions**. Each command should work without a model unless an agent is explicitly selected.
+These are design targets, **not installation or usage instructions**. See [the tutorial](M1.md) for the current CLI and its narrower arguments. Each command should work without a model unless an agent is explicitly selected.
 
 ```text
 rattle-anything doctor
@@ -198,6 +198,8 @@ Require exactly `hello` followed by a newline on program stdout, successful exit
 **Pass:** the independent project builds and runs, the false claim is rejected for the intended reason, and a fresh build restores the correct result. Demonstrate symbol coverage and record the boundary matrix, including any unsupported routes. **If blocked:** record the exact failing command and prerequisite. Static analysis and Rust recording can continue. The verified milestone remains blocked until a proof-enabled build passes.
 
 ### M1. Ship the smallest repeatable migration
+
+**Local result:** [Two checked ports, 22 controls and clean-checkout reproduction](M1.md#measured-result). The Rust entry point delegates fixed-fixture builds and replay to Python. No generic proof engine, general translator or trusted promotion service is implied.
 
 **Owner:** Rust CLI and comparison engine. **Depends on:** M0 for the integrated pass. **Output:** one runnable tutorial with a checked-in reference, candidate, specification and proof.
 

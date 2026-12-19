@@ -2,7 +2,7 @@
 
 **2026-12-19 · [Execution order](ROADMAP.md#first-work-queue) · Rust fixtures `9bc820a`, `8eb8d51` · External fixtures `4489d76`, `fbdf972`**
 
-**Proceed to M1.** Rattle checked the total [percentage function](feasibility/rattle/main.rt) against the [mathematical specification](feasibility/rattle/percent.antt). Its executable matched the Rust reference for every byte. Changing the code alone broke the proof. Changing the code and specification together passed the new proof but failed replay at input 100. This is a manually written, fixed pilot, not an automated translator or a proof of Rust equivalence.
+**M0 result.** Rattle checked the total [percentage function](feasibility/rattle/main.rt) against the [mathematical specification](feasibility/rattle/percent.antt). Its executable matched the Rust reference for every byte. Changing the code alone broke the proof. Changing the code and specification together passed the new proof but failed replay at input 100. This is a manually written, fixed pilot, not an automated translator or a proof of Rust equivalence. See the [M1 tutorial](M1.md) for the CLI and companion loop.
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
@@ -13,7 +13,7 @@
 | 03 and 03b: external proof, identity and call routes | Pass for pilot | True, false and clean true results. Identity substitutions rejected. Rust subprocess tested, direct foreign call excluded. |
 | 04 and 08a: exhaustive Rust replay | Pass | Two runs, 256 ordered rows each. All six negative controls rejected. |
 | Source, integrity and process pilots | Pass in isolation | Real function replay, sequence faults, changed approvals, process errors and state recovery. |
-| 05 and 06: migration fixtures | Partial | Byte proof, 256/256 replay, negative controls and restoration passed. Sequence proof and general promotion policy remain M1 work. |
+| 05 and 06: migration fixtures | Partial at M0 | Byte proof, 256/256 replay, negative controls and restoration passed. See [M1](M1.md) for sequence results. |
 
 ## Reproduce 04 and 08a
 
@@ -170,4 +170,4 @@ mkdir "$work/caller-run"
 
 The observed run also mounted the build tree read-only and isolated the network. Seven binary file-descriptor replays of lengths 0, 1, 255, 4095, 4096, 4097 and 8193 returned identical bytes with empty stderr. An extra argument was ignored, not parsed. A write to a full device returned 1. A pipe handshake with stdin left open permitted cancellation and reaping after 100 ms. Median elapsed time across the seven sizes was 489 µs including startup, not a performance comparison. This qualifies only an experimental byte-stream subprocess. Named-file semantics, application rollback and a verified direct ABI remain unqualified.
 
-**Test delta:** added a Rust process probe and a full-build checker for two targets, none removed. Identity, output and failure-status mutations failed as expected. The process probe ran in 0.148 s without compilation. The proof layer had no prior suite. The warm percentage pass, rejection and repair together took 115.2 s, separate from the Rust-only timings above. The next task is the sequence fixture with independent invariant and termination failures, not a production switch.
+**Test delta:** added a Rust process probe and a full-build checker for two targets, none removed. Identity, output and failure-status mutations failed as expected. The process probe ran in 0.148 s without compilation. The proof layer had no prior suite. The warm percentage pass, rejection and repair together took 115.2 s, separate from the Rust-only timings above. The [sequence fixture](M1.md) adds independent invariant and termination failures, not a production switch.

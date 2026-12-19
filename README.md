@@ -2,18 +2,22 @@
 
 **Port one piece at a time. Compare it with the original. Prove the properties that matter.**
 
-Rattle Anything is a planned toolkit for migrating existing software to Rattle, creating new Rattle projects and strengthening proofs in existing ones. The first target is a small Rust function. The long-term goal is a complete application that no longer needs its original runtime.
+Rattle Anything is an experimental Rust CLI for comparing a Rust reference with a checked Rattle implementation. It currently supports two hand-written ports: `clamp_percent` for every byte and `count_nonzero` for sampled byte sequences. It does not translate arbitrary code or change callers.
 
-**Status: [feasibility passed for one byte function](FEASIBILITY.md).** The pinned compiler bootstrapped locally. Rattle checked a total `clamp_percent` against its specification, and the resulting executable matched Rust on all 256 inputs. A deliberately wrong cap failed verification. The [execution roadmap](ROADMAP.md) describes the planned CLI, skill and MCP server, not currently available commands.
+**[Run the two-port tutorial](M1.md)** · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
-From the repository root, with a recent Rust compiler and standard shell utilities:
+From a clean checkout on Linux with Git, Rust edition 2024, a linker and Python 3.11+:
 
 ```sh
-sh feasibility/check-rust.sh
+scratch=$(mktemp -d)
+export CARGO_TARGET_DIR="$scratch/target"
+cargo run --offline --locked -- doctor
+cargo run --offline --locked -- record --unit all --work "$scratch/records"
+cargo run --offline --locked -- report --work "$scratch/records"
 ```
 
-This runs the reference twice, checks all 256 possible byte inputs and rejects six bad recordings. It needs neither a model nor a Rattle installation.
+These commands record **Rust only**. For a smaller check without Cargo, `sh feasibility/check-rust.sh` checks 256 rows and rejects six bad recordings. Neither path needs Rattle or a model. The [full demo](M1.md#run-both-proofs-and-every-control) needs the pinned, bootstrapped compiler and Bazel. Run `cargo test --offline --locked` and `python3 -B tests/check-demo.py "$CARGO_TARGET_DIR/debug/rattle-anything"` after the quick start to exercise the CLI.
 
-A replay answers “Did these inputs produce the same results?” A proof answers “Does this implementation satisfy this contract under these assumptions?” The toolkit should show both answers, including what was never checked.
+A replay answers “Did these inputs produce the same results?” A proof answers “Does this implementation satisfy this contract under these assumptions?” Changing the cap and its contract to 99 passed its own proof. Replay caught the wrong answer at input 100. That is why the CLI reports these results separately.
 
-The design takes inspiration from [Rust Anything](https://github.com/erkamyaman/rust-anything) and is independent of that project and of Anthropic. [Rattle](https://github.com/anthropics/rattle) is an unaudited research preview. This plan is for trusted research workloads, not production deployment or verification of untrusted code.
+The design takes inspiration from [Rust Anything](https://github.com/erkamyaman/rust-anything) and is independent of that project and of Anthropic. [Rattle](https://github.com/anthropics/rattle) is an unaudited research preview. This prototype is for trusted research workloads, not production deployment or verification of untrusted code.
