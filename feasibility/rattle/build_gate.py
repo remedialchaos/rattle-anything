@@ -11,10 +11,14 @@ def snapshot(root):
     result = {}
     for path in root.rglob('*'):
         rel = path.relative_to(root).as_posix()
-        if rel in ('bazel-bin', 'bazel-out', 'bazel-external', 'bazel-testlogs', 'MODULE.bazel.lock'):
+        if rel in ('bazel-bin', 'bazel-out', 'bazel-external', 'bazel-testlogs'):
+            require(path.is_symlink(), 'unexpected Bazel output directory')
             continue
         require(not path.is_symlink(), 'source link')
-        if path.is_file():
+        if path.is_dir():
+            continue
+        require(path.is_file() and path.stat().st_nlink == 1, 'source alias or special file')
+        if rel != 'MODULE.bazel.lock':
             result[rel] = path.read_bytes()
     return result
 
@@ -30,7 +34,8 @@ def executable(status, output, name, compiler):
     require(digest(output / 'external/rattle+/rattle') == compiler, 'different compiler')
     exe = output / name
     require(exe.with_suffix('.theorem').stat().st_size > 0, 'empty theorem')
-    require(not exe.with_suffix('.verdict.axioms').exists(), 'unexpected assumptions')
+    assumptions = exe.with_suffix('.verdict.axioms')
+    require(not assumptions.exists() and not assumptions.is_symlink(), 'unexpected assumptions')
     image = exe.read_bytes()
     require(image and image == exe.with_suffix('.verdict').read_bytes(), 'verdict mismatch')
     return image

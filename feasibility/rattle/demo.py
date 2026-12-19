@@ -51,9 +51,14 @@ def workspace(args):
     fd = os.open(work, os.O_RDONLY | os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        require(not (work / 'runs').is_symlink() and not (work / 'external').is_symlink(),
+        require(not any((work / key).is_symlink() for key in ('runs', 'external', 'latest.json')),
                 'unexpected work link')
-        if not (work / 'runs').exists():
+        latest = work / 'latest.json'
+        if latest.exists():
+            previous = json.loads(latest.read_text())
+            require(set(previous) in ({'run'}, {'run', 'digest'}), 'unrecognized work directory')
+            UUID(hex=previous['run'])
+        else:
             require({p.name for p in work.iterdir()} <= {'spec', 'external'}, 'use an empty work directory')
         yield work
     finally:
@@ -121,12 +126,16 @@ def execute(args, work, folder, decision):
             item = facts[unit]
             location = folder / unit
             proof = Proof(work / 'external', approved, compiler, unit, location, item)
+            item['proof'] = 'blocked'
             image = proof.build('baseline')
+            item['proof'] = 'pass'
             if args.controls:
+                item['control_status'] = 'fail'
                 check_controls(proof, image)
                 require(proof.build('restored') == image, 'restored executable changed')
-            item['proof'] = 'pass'
+                item['control_status'] = 'pass'
             if args.command != 'prove':
+                item['replay'] = 'fail'
                 program = location / 'candidate'
                 program.write_bytes(image)
                 program.chmod(0o500)

@@ -48,8 +48,6 @@ class Proof:
 
     def build(self, name, *, changed=None, reject=None):
         inputs = self.approved if changed is None else changed
-        if changed is None:
-            self.check()
         require(snapshot(self.root) == inputs, 'unexpected build inputs')
         cmd = invocation(self.facts['target'])
         log = self.folder / f'{name}.log'
@@ -69,6 +67,8 @@ class Proof:
             if status != 1 or f'error: `{self.unit}` has goals' not in text or not goals:
                 raise ValueError(f'build tool failure: {self.unit}/{name}.log (exit {status})')
             action['goals'] = goals
+            if name == 'baseline':
+                self.facts['proof'] = 'fail'
             require(reject in goals, f'{self.unit}: unexpected proof failure: {goals}')
             # A matching stale executable and verdict can both survive exit 1.
             try:
