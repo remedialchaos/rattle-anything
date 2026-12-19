@@ -4,6 +4,8 @@
 
 Rattle Anything is an experimental Rust CLI for planning migrations and comparing a reference program with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The manual port workflow adds reviewed drafts, a bounded repair loop and replay for three fixed examples: a clamp, a byte validator returning `Result` and a loop counting nonzero bytes. It does not translate arbitrary code or change callers.
 
+**[Install the source candidate](M9.md)** · [Six tutorials with failure and recovery](TUTORIALS.md) · [Versioned interfaces](M9.md#interface-contract) · [Upgrade from M8](M9.md#upgrade-without-inheriting-trust)
+
 The [research build](M8.md) uses Rattle for its own `plan --since` digest comparisons. Use `--engine shadow` to compare both implementations or `--engine rust` to roll back. Ordinary Cargo builds remain Rust-only for planning.
 
 The [Python adapter](M7.md#reproduce-the-python-port) records and replays one pinned CPython 3.12.3 function, `calendar.isleap`. Its Rattle proof covers the leap-year predicate. Replay checks the decimal conversion, including signed years up to 128 digits.
