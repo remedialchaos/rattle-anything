@@ -4,7 +4,7 @@
 
 The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. The [M5 workflow](M5.md) accepts proposals from a person, agent or local MCP client and independently checks the frozen edit. The [M6 rehearsal](M6.md) switches a private process caller twice and checks rollback against candidate-written state. The [M7 adapter kit](M7.md) demonstrates a pinned CPython function through the same proof engine. The [M8 research build](M8.md) compares snapshot digests in Rattle and retains explicit Rust rollback. The [M9 source candidate](M9.md) packages those workflows with versioned interfaces and a read-only M8 importer. Independently protected approvals and production switching remain open.
 
-[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
+[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [M10–M13 production proposal](#production-qualification-proposal) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
 ## Scope and sequencing
 
@@ -337,6 +337,107 @@ Implement one language at a time within a wave. A source adapter must describe d
 **Pass:** another developer can reproduce the documented happy path and diagnose a failed gate without private infrastructure or an agent account. Stable refers to the interface, not to the safety or production readiness of the upstream research toolchain.
 
 **Local candidate:** [Install, qualify and upgrade](M9.md) or try the [six failure and recovery tutorials](TUTORIALS.md). The default package remains a source-only research build with Rust planning. The [interface contract](M9.md#interface-contract) defines the compatibility boundary, not a production safety claim.
+
+## Production qualification proposal
+
+**M10–M13 are proposals, not completed work or permission to deploy.** M9 stabilized research interfaces. Keep the [research policy](feasibility/rattle/interfaces.json) exploratory and promotion blocked. A future protected evaluator, not a flag in the CLI, would issue a decision for one release. Publishing the tool, qualifying a replacement and switching a live caller are separate decisions.
+
+**First candidate:** the [M8 digest comparator](feasibility/self/CONTRACT.md) used by `plan --since`, in one named, read-only reporting job on Linux x86-64. It has a Rust reference, a real caller and a reversible process boundary. A missed change could hide affected callers, so the pilot must not decide which tests to skip, judge its own evidence or gate releases. A production job has not yet been selected. If no suitable job exists, stop before live rollout.
+
+| Milestone | A pass permits | Required evidence | Initial status |
+| --- | --- | --- | --- |
+| [M10](#m10-independent-verification) | Rely on this verifier's observations | Protected approval, two isolated runs, tamper and recovery tests | Proposed |
+| [M11](#m11-proof-scope-and-policy) | Claim specific properties of one component | Reviewed contract, coverage map, assumption inventory, proofs and fault controls | Proposed |
+| [M12](#m12-real-workload-qualification) | Request a limited rollout | Named caller, representative workload, operating budgets and rollback drills | Proposed |
+| [M13](#m13-controlled-production-rollout) | Operate this exact route within approved limits | Separate authorization, staged rollout, observed recovery and operating record | Proposed |
+
+**Decision rules.** Bind the reference and candidate revisions, exact binary digests, caller, driver, configuration, specification and imports, toolchain, comparison policy, environment and requested level under one release ID. Record owners, timestamps, required versus observed results, counts, exclusions, evidence locations and rollback image. Changed inputs invalidate affected gates and downstream decisions. Unknown impact invalidates the whole decision. Follow the [evidence policy](#evidence-policy) and [candidate identity rules](#one-decision-one-candidate).
+
+The numbers below are **proposed pilot thresholds**, not measurements. Freeze the thresholds and any stricter application limits before collecting results. Missing prerequisites, stale approvals, insufficient samples and inconclusive measurements block advancement. A wrong result or false acceptance fails the gate. Fix the cause and rerun. Never relax a limit or drop a workload after seeing a failure.
+
+### M10. Independent verification
+
+**Owner:** verifier operator and independent reviewer. **Depends on:** M9 and the pinned toolchain. **Output:** a protected verification receipt, not deployment permission.
+
+[The M5 trial](M5.md) showed that a local writer could change an observation, recompute the hashes and retain a passing local report. More hashes in the same writable workspace cannot fix that.
+
+1. Separate proposal, approval and verification. Store who approved the exact manifest, specification, policy and assumptions, when, until when and how to revoke it. Keep approvals outside the proposer and candidate write scopes.
+2. Provision an independently controlled runner. Use immutable inputs, pinned tools, a clean build root, no proposer-writable cache, no inherited credentials and no outbound network after provisioning. Bound CPU, memory, disk, time and captured output. The build and candidate must not control the verifier, private case generator or receipt writer.
+3. Rebuild the reference and candidate. Generate private observations only after freezing the image. Commit an authenticated receipt atomically in protected storage. Consumers check issuer, identity, expiry and revocation. A crash leaves an incomplete decision, not a fallback to an older pass.
+
+**Acceptance criteria**
+
+- **M10.1 Isolation:** with the actual proposer and build identities, demonstrate that neither can alter approvals, the verifier, protected cache or finalized results, or read private seeds or approval credentials. Test real access boundaries, not simulated permissions.
+- **M10.2 Reproduction:** two independent clean runs of the approved M1 fixtures each reproduce both proofs, 256 byte matches, 86 public and 32 fresh sequence matches, the overlong refusal and 22 controls. Require identical candidate digests and distinct retired holdout batches. Investigate any nondeterministic image before proceeding.
+- **M10.3 Refusal:** independently inject a forged observation with recomputed hashes, unauthorized reviewer, expired approval, revoked approval, changed imported spec, swapped image, contaminated proposer cache, interrupted run and missing receipt. Predetermine the expected outcome for each. Reject invalid authority and ignore untrusted caches in favor of independent recomputation. **Zero false accepts.**
+- **M10.4 Recovery:** a second operator reconstructs a decision, revokes it, demonstrates refusal and obtains a replacement only through fresh authorization and verification. Demonstrate deletion of private payloads under a defined retention policy without making deleted evidence reusable.
+
+**Where to run:** build the reader, controls and access probes locally. A second directory owned by the same agent is insufficient. Final acceptance requires a separately administered identity or runner outside the proposer's control, not necessarily a larger machine.
+
+### M11. Proof scope and policy
+
+**Owner:** proof maintainer and independent domain reviewer. **Depends on:** M10 for trusted results. **Output:** a per-symbol decision and an explicit list of unproved boundaries.
+
+[M8](M8.md#local-acceptance) proved one byte step. A driver starting at offset one still passed that proof and missed 255 differences. Close that specific gap before relying on the comparator.
+
+1. Extract a pure record operation. Request **L5** for this operation: for every pair of 64-byte arrays, return true exactly when at least one corresponding byte differs. Prove initialization, coverage of offsets 0 through 63, the prefix invariant and termination. Reset the accumulator for every record. Keep stream framing, I/O, process startup, Rust dependency handling and caller traversal outside that theorem.
+2. Inventory symbols, imports, proof options, dependencies, assumptions and output digests. Require positive coverage. If the toolchain lacks per-symbol reports, use a reviewed single-purpose target with explicit membership and a fixed direct call. A false claim on that exact symbol must fail verification.
+3. Implement the [L0–L5 evaluator](#evidence-policy) independently of the candidate. List the trusted compiler, kernels, host assumptions and tested shell. Assign an owner for reviewing upstream defects, maintaining the pin and withdrawing affected decisions. A reproducible bootstrap is not a proof of the compiler.
+
+**Acceptance criteria**
+
+- **M11.1 Coverage:** give every planned symbol a disposition. Require 100% positive coverage of required symbols, no unresolved required edges, omitted modules, proof skips, added axioms or foreign calls in the verified path. Bind the executable actually replayed to the checked target and verdict. Exclusions remain visible and ineligible.
+- **M11.2 Semantics:** prove the full record property and termination. Independently pass all 16,384 position/value probes, 84 snapshot cases, the M8 batch suites and 15 truncation cases. Compare exact bytes, order and exit status. Truncation must exit 2 without partial output. These checks test integration, not the universal theorem.
+- **M11.3 Faults:** separately break first-byte handling, last-byte handling, sticky mismatch, reset, the invariant and the decreasing measure. Also redirect the driver, omit the symbol, skip proofs, weaken the contract and substitute an equal-output binary. Require each rejection at its intended layer. A syntax error or timeout cannot count as a failed theorem.
+- **M11.4 Decision:** show a case with valid lower-level evidence but failed L5. The L5 decision must stay failed. A changed policy, imported lemma, compiler or build rule must invalidate the old decision. Require independent review of the theorem, unproved shell and upstream risks.
+
+**Stop condition:** if the pinned compiler cannot establish the full record guarantee, retain Rust. Report a narrower theorem as research only.
+
+### M12. Real workload qualification
+
+**Owner:** application maintainer and performance engineer. **Depends on:** M10 and M11 for the frozen candidate. **Output:** a report for one named caller, platform and workload range, plus an executable rollback plan. No live switching.
+
+1. Identify the reporting job, its operator, existing Rust route and downstream consumers. Record accepted inputs, limits, outputs, failures and side effects. Agree on data permissions, redaction and deletion. Collect historical revision pairs without executing inspected repositories or copying private project contents into public evidence.
+2. Freeze workload classes before tuning. Include unchanged and changed packages, first/last byte differences, dependency-only edits, additions/removals, feature changes, unresolved graphs, large batches and malformed snapshots. Keep a private portion out of development. Synthetic stress cases supplement real traffic, never replace it.
+3. Run both release paths on isolated copies. Keep Rust authoritative. Measure full plans and subprocess overhead separately, alternate execution order and retain raw samples. Separate cold startup from warm throughput. Measure the process group without the launcher high-water mark that limited the [M6 memory results](M6.md#local-acceptance).
+
+**Acceptance criteria**
+
+- **M12.1 Representativeness:** collect at least 100 distinct real before/after snapshot pairs across at least three packages used by the caller, spanning at least 14 days. Reserve at least 20 unseen pairs until freeze. Cover every declared class and the largest supported batch. Record exclusions and test the routing guard for each. If coverage is insufficient, collect more or propose a new, narrower pilot before retesting.
+- **M12.2 Correctness:** zero missing, extra, reordered or different results and zero fallbacks across all eligible cases. Compare complete plan JSON, changed units, invalidated callers, status and contracted diagnostics, not just digest bits. Independently check invalidation against both graphs. Inject a lost dependency edge and a skipped comparison and catch both. Prove the candidate route ran by exercising it with the Rust comparator disabled while retaining the Rust host.
+- **M12.3 Budget:** at least 100 paired runs for each combination of small, typical and maximum-size workloads with cold and warm starts. Proposed limits: median full-plan overhead ≤10 ms, p95 overhead ≤20 ms, additional peak memory ≤64 MiB and sustained throughput ≥90% of Rust for the largest warm batch. Meet the caller's own deadlines too. Overhead is the candidate percentile minus the corresponding Rust percentile. If median absolute deviation exceeds 20% of the median on either path, mark that class inconclusive and repeat under controlled load.
+- **M12.4 Recovery:** complete two switch → rollback → reapply cycles in a production-like environment. Inject a missing worker, swapped image, timeout, malformed response and concurrent configuration edit. Never emit a partial plan or overwrite an unrelated change. Restore the pinned Rust route within 60 seconds of the trigger and rerun the complete corpus with exact results. Confirm no persistent application state changes. Any future writer also needs the [M6 retained-state drill](M6.md) and a tested reverse migration.
+
+**Where to run:** develop the harness locally. Qualify on the target hardware class with actual caller inputs and release-equivalent binaries. The [nine-unit M8 timing](M8.md#local-acceptance) is not a substitute.
+
+### M13. Controlled production rollout
+
+**Owner:** service owner and release operator, independent of the proposer. **Depends on:** current M10–M12 receipts, an approved deployment window, an on-call owner and a known-good Rust route. **Output:** a revocable authorization and operating record for exactly one deployment.
+
+1. Revalidate the release ID, binary digests, target environment, routing limits and rollback image immediately before each change. Only a separately authorized operator can start or advance a rollout. Neither an agent, a repository setting nor an MCP proposal can issue permission.
+2. Assign whole eligible jobs to stable cohorts. Count jobs, not digest rows. Run both paths on identical immutable inputs, publishing only one result. In shadow, publish Rust. In canary, compare before publication and withhold divergent results. Keep independent comparison active through the pilot. Measure the dual-run path's end-to-end latency and resource use in staging before live exposure. Count emergency Rust service separately, never as a candidate success.
+3. Monitor eligible and routed jobs, comparisons, mismatches, fallbacks, process failures, latency, memory, receipt freshness and recovery time per release. Keep payloads out of telemetry. A missing interval is not a healthy interval. Keep Rust immediately available without Rattle, the agent or the approval service.
+
+**Acceptance criteria**
+
+- **M13.1 Preflight:** in staging, refuse a stale receipt, unauthorized actor, wrong environment, changed image and missing rollback target. Rehearse automatic and manual rollback, including a stopped verifier and lost telemetry. Stop candidate routing within 60 seconds of detection, return a correct Rust probe within five minutes and record who or what triggered recovery. Require the combined deployment to meet the caller's service limits.
+- **M13.2 Rollout:** require **both duration and volume in each stage**, without carrying counts forward. Advance only on fresh evidence, zero mismatches, zero candidate errors or fallbacks, complete telemetry and the M12 budgets. If traffic is insufficient, hold or revert. Never fill the denominator with synthetic jobs.
+
+| Stage | Candidate-authoritative share | Minimum elapsed | Minimum independently compared jobs in that cohort |
+| --- | ---: | ---: | ---: |
+| Shadow | 0% | 7 days | 100 shadow jobs |
+| Small canary | 5% | 24 hours | 25 candidate jobs |
+| Expanded canary | 25% | 48 hours | 100 candidate jobs |
+| Full pilot | 100% | 7 days | 500 candidate jobs |
+
+- **M13.3 Automatic stop:** a mismatch, unexpected exit, timeout, fallback, missing comparison, invalid approval or image drift triggers immediate rollback. Also roll back on two missed one-minute telemetry heartbeats, a hard resource or service deadline breach, or two consecutive non-overlapping 100-job windows outside the performance budget. One failed window pauses advancement. Evaluate the entire cohort at each stage boundary even if it has fewer than 100 jobs. Restore Rust, preserve evidence, alert the owner and require incident review and fresh affected checks before restarting at shadow.
+- **M13.4 Closeout:** a second operator can identify active and rollback digests, reproduce the decision, revoke it and execute recovery without the original developer. Record observed counts and timings, residual risks, maintenance owner and an authorization expiry no later than 30 days after approval. Renew before expiry or revert to Rust. Removing independent comparison, adding a writer or expanding to another caller requires new qualification.
+
+**What success means:** the named reporting job can use the reviewed comparator under the measured conditions. It does not establish general Rust equivalence, qualify a verified foreign-call ABI, prove the compiler or turn the research CLI into a deployment authority.
+
+### Production work order
+
+Start with M10's forgery test: change an observation, recompute every local digest and show that the protected verifier derives its decision from independently approved inputs. In parallel, draft the M11 record contract and identify the M12 workload owner and data permissions. The protected verifier must exist before its results count. M11 fixes the image before private M12 replay. M13 staging can be designed early, but live routing requires M12 acceptance and separate authorization.
 
 ## First work queue
 
