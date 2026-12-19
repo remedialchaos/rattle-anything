@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance) · [M4 native projects passed locally](M4.md#local-acceptance)**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance) · [M4 native projects passed locally](M4.md#local-acceptance) · [M5 assistance passed locally](M5.md#local-acceptance)**
 
-The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. Next is [M5](#m5-add-provider-independent-assistance): provider-independent assistance. Independently protected approvals and production switching remain open.
+The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. The [M5 workflow](M5.md) accepts proposals from a person, agent or local MCP client and independently checks the frozen edit. Next is [M6](#m6-migrate-a-complete-application-reversibly): reversible application migration. Independently protected approvals and production switching remain open.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
@@ -275,6 +275,8 @@ Validate every patch against the frozen tree before executing build steps. Rejec
 4. Start with one agent (Jcode) and one MCP client. List all others as unqualified. After that gate, qualify Antigravity, Claude Code, Codex, OpenCode, custom commands and other compatible MCP clients individually. Record tested versions, interfaces, permissions and any unsupported features. No bundled subscription, required cloud account or automatic provider fallback.
 
 **Pass:** a manual run, an actual agent run and an MCP client produce the same decision for the same frozen candidate. A forged observation with matching local digests cannot influence the protected rerun, malicious or malformed patches are rejected, cancellation preserves prior evidence and removing agent access still leaves the core workflow usable. Claim individual client support only after its own real round trip.
+
+**Local result:** [M5 walkthrough and qualification](M5.md#local-acceptance). Manual, Jcode skill and Jcode stdio MCP submissions yielded identical frozen source and the same exploratory decision on three independent M3 checks. The protected reruns ignored self-consistent fabricated observations. The custom command trial used explicit isolation. Other clients are not qualified. No production approval is implied.
 
 ### M6. Migrate a complete application reversibly
 
