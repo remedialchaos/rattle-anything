@@ -91,6 +91,34 @@ def plan(cli, root, *args):
     return result.stdout
 
 
+def rollback(tmp, reference, candidate):
+    fixture = tmp / 'branches'
+    snapshot = tmp / 'rollback.json'
+    snapshot.write_bytes(plan(reference, fixture))
+    args = ('--since', snapshot)
+    expected = plan(reference, fixture, *args)
+    # A private copy proves which implementation ran without touching the bundle.
+    cli = shutil.copy(candidate, tmp / 'isolated-cli')
+    worker = tmp / 'rattle-difference'
+    for fault in ('missing', 'substituted'):
+        if fault == 'substituted':
+            worker.write_bytes(b'unapproved executable')
+            worker.chmod(0o500)
+        for mode in [(), ('--engine', 'shadow'), ('--engine', 'rattle')]:
+            proc = subprocess.run([cli, 'plan', fixture, '--json', *args, *mode],
+                                  env={}, capture_output=True, timeout=10)
+            message = b'wrong comparator image' if fault == 'substituted' else b'Rattle comparison:'
+            if proc.returncode != 1 or proc.stdout or message not in proc.stderr:
+                raise AssertionError(f'{fault} comparator did not block {mode or "default"}')
+        if plan(cli, fixture, *args, '--engine', 'rust') != expected:
+            raise AssertionError('rollback still depends on native worker')
+    shutil.copy(candidate.with_name(worker.name), worker.with_suffix('.clean'))
+    worker.with_suffix('.clean').replace(worker)
+    if plan(cli, fixture, *args) != expected:
+        raise AssertionError('restored worker changed the plan')
+    print('PASS default and shadow fail closed, Rust rollback, restored default')
+
+
 def check(tmp, reference, candidate=None):
     root = shutil.copytree(FIXTURE, tmp / 'branches')
     snapshot = tmp / 'old.json'
@@ -145,6 +173,8 @@ def check(tmp, reference, candidate=None):
     if len(invalidation(before, after)['changed']) != 43:
         raise AssertionError('expected every third generated unit to change')
     compare('generated-batch', before, after)
+    if candidate:
+        rollback(tmp, reference, candidate)
     print(f'PASS {count + 3} snapshot cases: reference oracle' +
           (' and exact default/rust/shadow/rattle stdout' if candidate else ''))
 
