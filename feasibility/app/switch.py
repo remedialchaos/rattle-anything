@@ -88,7 +88,7 @@ class Caller:
         if role == 'candidate':
             cmd = ['/usr/bin/bwrap', '--unshare-all', '--new-session', '--die-with-parent',
                    '--ro-bind', path, '/uniq', '--bind', self.data, '/data', '--chdir', '/data',
-                   '/uniq', *args]
+                   '--argv0', 'uniq', '/uniq', *args]
             executable = None
         else:
             cmd, executable = ['uniq', *args], path

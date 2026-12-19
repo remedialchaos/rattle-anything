@@ -113,7 +113,7 @@ fn compare() -> io::Result<()> {
             .arg(&args[1])
             .args(["/uniq", "--bind"])
             .arg(&candidate)
-            .args(["/data", "--chdir", "/data", "/uniq"])
+            .args(["/data", "--chdir", "/data", "--argv0", "uniq", "/uniq"])
             .args(&args[3..]),
         &input,
     )

@@ -68,7 +68,8 @@ def static_image(image):
 def controls(folder, runner, image):
     # A genuinely different child exit, not a changed comparison result.
     fault = folder / 'fault.rs'
-    fault.write_text('fn main() { std::process::exit(7); }\n')
+    fault.write_text('fn main() { if std::env::args().next().as_deref() == Some("uniq") '
+                     '{ std::process::exit(7); } }\n')
     bad = folder / 'exit-seven'
     subprocess.run(['rustc', '--edition=2024', '-C', 'target-feature=+crt-static',
                     fault, '-o', bad], check=True, timeout=60)
