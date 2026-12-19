@@ -1,0 +1,292 @@
+use super::*;
+use quote::ToTokens;
+use syn::{
+    BinOp, Expr, Type,
+    spanned::Spanned,
+    visit::{self, Visit},
+};
+
+#[derive(Default)]
+pub(super) struct Calls {
+    module: String,
+    locals: Set,
+    names: BTreeSet<(String, usize)>,
+}
+struct Visitor<'a> {
+    unit: &'a mut Unit,
+    calls: Calls,
+}
+impl Visitor<'_> {
+    fn note(&mut self, rule: &str, node: &impl Spanned, evidence: impl Into<String>) {
+        self.unit
+            .findings
+            .insert(Finding::new(rule, node.span().start().line, evidence));
+    }
+    fn path(&mut self, p: &syn::ExprPath) {
+        let name = p
+            .path
+            .segments
+            .iter()
+            .map(|s| s.ident.to_string())
+            .collect::<Vec<_>>()
+            .join("::");
+        if p.qself.is_some() || p.path.leading_colon.is_some() {
+            self.note("unresolved", p, name);
+            return;
+        }
+        self.calls.names.insert((name, p.span().start().line));
+    }
+}
+
+impl<'ast> Visit<'ast> for Visitor<'_> {
+    fn visit_pat_ident(&mut self, i: &'ast syn::PatIdent) {
+        self.calls.locals.insert(i.ident.to_string());
+        visit::visit_pat_ident(self, i);
+    }
+    fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
+        if let Expr::Path(p) = &*c.func {
+            self.path(p)
+        } else {
+            self.note("dispatch", c, "indirect function value");
+            self.visit_expr(&c.func);
+        }
+        for arg in &c.args {
+            self.visit_expr(arg)
+        }
+    }
+    fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
+        // A reference to a function can escape without call syntax.
+        if p.path
+            .get_ident()
+            .is_none_or(|i| !self.calls.locals.contains(&i.to_string()))
+        {
+            self.path(p)
+        }
+    }
+    fn visit_expr_method_call(&mut self, c: &'ast syn::ExprMethodCall) {
+        self.note(
+            "dispatch",
+            c,
+            format!("receiver of .{}() not inferred", c.method),
+        );
+        visit::visit_expr_method_call(self, c);
+    }
+    fn visit_macro(&mut self, m: &'ast syn::Macro) {
+        let name = m.path.to_token_stream().to_string();
+        if matches!(
+            m.path
+                .segments
+                .last()
+                .map(|s| s.ident.to_string())
+                .as_deref(),
+            Some("print" | "println" | "eprint" | "eprintln" | "dbg")
+        ) {
+            self.note("io", m, format!("{name}!"));
+        }
+        self.note("macro", m, format!("{name}!"));
+    }
+    fn visit_attribute(&mut self, a: &'ast syn::Attribute) {
+        let name = a.path().to_token_stream().to_string();
+        match name.as_str() {
+            "test" | "inline" | "must_use" | "allow" | "warn" | "deny" | "forbid" | "doc"
+            | "cold" | "deprecated" | "should_panic" | "ignore" => {}
+            "cfg" | "cfg_attr" => self.note("cfg", a, a.to_token_stream().to_string()),
+            _ => self.note("macro", a, format!("unresolved attribute {name}")),
+        }
+    }
+    fn visit_type(&mut self, t: &'ast Type) {
+        match t {
+            Type::TraitObject(_) | Type::ImplTrait(_) | Type::BareFn(_) => {
+                self.note("dispatch", t, "abstract receiver or function pointer")
+            }
+            Type::Path(p) if p.path.is_ident("f32") || p.path.is_ident("f64") => {
+                self.note("float", t, "floating point type")
+            }
+            Type::Ptr(_) => self.note("unsafe", t, "raw pointer"),
+            _ => {}
+        }
+        visit::visit_type(self, t)
+    }
+    fn visit_item(&mut self, i: &'ast syn::Item) {
+        self.note("unresolved", i, "block-local item or import");
+        if let syn::Item::Fn(f) = i {
+            self.calls.locals.insert(f.sig.ident.to_string());
+        }
+    }
+    fn visit_expr(&mut self, e: &'ast Expr) {
+        match e {
+            Expr::Unsafe(_) => self.note("unsafe", e, "unsafe block"),
+            Expr::Async(_) | Expr::Await(_) => self.note("async", e, "async block or suspension"),
+            Expr::Index(_) | Expr::Cast(_) => self.note("numeric", e, "index or cast"),
+            Expr::Unary(u) if matches!(u.op, syn::UnOp::Neg(_)) => {
+                self.note("numeric", e, "negation")
+            }
+            Expr::Binary(b)
+                if !matches!(
+                    b.op,
+                    BinOp::Eq(_)
+                        | BinOp::Ne(_)
+                        | BinOp::Lt(_)
+                        | BinOp::Gt(_)
+                        | BinOp::Le(_)
+                        | BinOp::Ge(_)
+                        | BinOp::And(_)
+                        | BinOp::Or(_)
+                        | BinOp::BitAnd(_)
+                        | BinOp::BitOr(_)
+                        | BinOp::BitXor(_)
+                ) =>
+            {
+                self.note("numeric", e, b.op.to_token_stream().to_string())
+            }
+            Expr::Lit(l) if matches!(l.lit, syn::Lit::Float(_)) => {
+                self.note("float", e, "float literal")
+            }
+            _ => {}
+        }
+        visit::visit_expr(self, e)
+    }
+}
+
+pub(super) fn inspect(
+    unit: &mut Unit,
+    module: &str,
+    sig: &syn::Signature,
+    attrs: &[syn::Attribute],
+    body: Option<&syn::Block>,
+) -> Calls {
+    let mut v = Visitor {
+        unit,
+        calls: Calls {
+            module: module.into(),
+            ..Default::default()
+        },
+    };
+    if sig.unsafety.is_some() {
+        v.note("unsafe", sig, "unsafe function")
+    }
+    if sig.asyncness.is_some() {
+        v.note("async", sig, "async function")
+    }
+    if sig.abi.is_some() {
+        v.note("foreign", sig, "extern ABI")
+    }
+    if v.unit.conditional {
+        v.note("cfg", sig, "conditional definition or module")
+    }
+    if v.unit.kind != "function" {
+        v.note("dispatch", sig, "method or trait item")
+    }
+    if let Err(msg) = crate::harness::signature_types(sig) {
+        v.note("shape", sig, msg)
+    }
+    for a in attrs {
+        v.visit_attribute(a)
+    }
+    v.visit_signature(sig);
+    if let Some(body) = body {
+        v.visit_block(body)
+    }
+    v.calls
+}
+
+fn qualify(package: &str, module: &str, name: &str, imports: &Map<Map<String>>) -> Option<String> {
+    let (first, rest) = name.split_once("::").unwrap_or((name, ""));
+    let import = imports.get(module).and_then(|m| m.get(first));
+    let path = match import {
+        Some(s) if s.is_empty() => return None,
+        Some(s) if !rest.is_empty() => format!("{s}::{rest}"),
+        Some(s) => s.clone(),
+        None => name.to_owned(),
+    };
+    let mut parts = path.split("::").peekable();
+    let mut base = match *parts.peek()? {
+        "crate" => {
+            parts.next();
+            package
+        }
+        "self" => {
+            parts.next();
+            module
+        }
+        "super" => module,
+        _ if import.is_some() => package,
+        _ => module,
+    };
+    while parts.peek() == Some(&"super") {
+        parts.next();
+        base = base.rsplit_once("::")?.0;
+    }
+    Some(format!("{base}::{}", parts.collect::<Vec<_>>().join("::")))
+}
+
+pub(super) fn resolve(
+    inv: &mut Inventory,
+    calls: Map<Calls>,
+    imports: &Map<Map<String>>,
+    ambiguous: &Set,
+) {
+    let catalog = catalog::catalog();
+    let keys: Set = inv.units.keys().cloned().collect();
+    let mut tested = Vec::new();
+    for (key, call) in calls {
+        let unit = inv.units.get_mut(&key).unwrap();
+        if unit.conditional {
+            unit.findings.insert(Finding::new(
+                "cfg",
+                unit.line,
+                "conditional or ambiguous definition",
+            ));
+        }
+        for (name, line) in call.names {
+            let first = name.split("::").next().unwrap();
+            let path = qualify(&inv.package, &call.module, &name, imports);
+            if let Some(target) = path.filter(|p| {
+                keys.contains(p) && !ambiguous.contains(p) && !call.locals.contains(first)
+            }) {
+                if unit.test {
+                    tested.push((target.clone(), key.clone()));
+                }
+                unit.dependencies.insert(target);
+            } else {
+                let alias = imports
+                    .get(&call.module)
+                    .and_then(|m| m.get(first))
+                    .map(String::as_str)
+                    .unwrap_or(&name);
+                if [
+                    "std::fs",
+                    "std::io",
+                    "std::net",
+                    "std::env",
+                    "std::process",
+                    "std::thread",
+                    "std::time",
+                ]
+                .iter()
+                .any(|s| alias.starts_with(s))
+                {
+                    unit.findings.insert(Finding::new("io", line, name.clone()));
+                }
+                unit.findings.insert(Finding::new("unresolved", line, name));
+            }
+        }
+        if unit.findings.is_empty() {
+            unit.findings.insert(Finding::new(
+                "direct",
+                unit.line,
+                "simple signature and no observed blockers",
+            ));
+        }
+        for finding in &unit.findings {
+            let severity = catalog[finding.rule.as_str()].severity;
+            unit.status = unit.status.max(severity);
+            if severity == Status::Unknown {
+                inv.incomplete = true;
+            }
+        }
+    }
+    for (target, test) in tested {
+        inv.units.get_mut(&target).unwrap().tested_by.insert(test);
+    }
+}

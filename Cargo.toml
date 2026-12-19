@@ -3,3 +3,13 @@ name = "rattle-anything"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[dependencies]
+petgraph = { version = "0.8", default-features = false }
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+syn = { version = "2", features = ["full", "visit"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }

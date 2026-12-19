@@ -1,0 +1,300 @@
+use super::*;
+use petgraph::{algo::kosaraju_scc, graph::DiGraph};
+use std::collections::VecDeque;
+
+#[derive(Serialize)]
+pub(super) struct Plan {
+    proof_order: Vec<Group>,
+    switch_order: Vec<String>,
+    switch_refusals: Map<String>,
+    switch_authorized: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    invalidation: Option<Changes>,
+}
+#[derive(Serialize)]
+struct Group {
+    members: Set,
+    cycle: bool,
+    depends_on: Set,
+    status: Status,
+    tested: bool,
+    reason: String,
+}
+#[derive(Serialize)]
+struct Changes {
+    scope: &'static str,
+    reason: &'static str,
+    changed: Set,
+    invalidated: Set,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Routes {
+    revision: String,
+    feature_id: String,
+    measurements: Map<Measurement>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Measurement {
+    route: String,
+    qualified: bool,
+    calls_per_second: u64,
+    cost_ns: u64,
+    budget_ns_per_second: u64,
+}
+
+fn load<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
+    let data = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    serde_json::from_slice(&data).map_err(|e| format!("{path}: {e}"))
+}
+
+fn changes(s: &Inventory, old: Inventory) -> Result<Changes, String> {
+    if old.schema != SCHEMA
+        || old.package != s.package
+        || old.target != s.target
+        || old.revision != identity(&old.files)
+        || old.feature_id != identity(&old.features)
+    {
+        return Err("incompatible snapshot: compare the same package, target and schema".into());
+    }
+    let all: Set = old.units.keys().chain(s.units.keys()).cloned().collect();
+    let changed: Set = all
+        .iter()
+        .filter(|k| match (old.units.get(*k), s.units.get(*k)) {
+            (Some(a), Some(b)) => a.digest != b.digest || a.dependencies != b.dependencies,
+            _ => true,
+        })
+        .cloned()
+        .collect();
+    let widen = if old.feature_id != s.feature_id {
+        Some("feature set changed")
+    } else if old.configuration != s.configuration {
+        Some("manifest, lock, build or module context changed")
+    } else if (s.incomplete || old.incomplete)
+        && (s.revision != old.revision || !changed.is_empty())
+    {
+        Some("possible hidden edges in old or new inventory")
+    } else {
+        None
+    };
+    if let Some(reason) = widen {
+        return Ok(Changes {
+            scope: "package",
+            reason,
+            changed,
+            invalidated: all,
+        });
+    }
+    // A removed edge may be the only path back to a caller in the old snapshot.
+    let mut callers: Map<Set> = Map::new();
+    for (key, unit) in old.units.iter().chain(&s.units) {
+        for dep in &unit.dependencies {
+            callers.entry(dep.clone()).or_default().insert(key.clone());
+        }
+    }
+    let mut invalidated = changed.clone();
+    let mut queue: VecDeque<_> = changed.iter().cloned().collect();
+    while let Some(k) = queue.pop_front() {
+        for caller in callers.get(&k).into_iter().flatten() {
+            if invalidated.insert(caller.clone()) {
+                queue.push_back(caller.clone())
+            }
+        }
+    }
+    Ok(Changes {
+        scope: "callers",
+        reason: "changed units and their transitive callers in either snapshot",
+        changed,
+        invalidated,
+    })
+}
+
+fn groups(s: &Inventory) -> Vec<Group> {
+    let mut graph = DiGraph::<&str, ()>::new();
+    let ids: Map<_> = s
+        .units
+        .keys()
+        .map(|k| (k.clone(), graph.add_node(k)))
+        .collect();
+    for (key, unit) in &s.units {
+        for dep in &unit.dependencies {
+            graph.add_edge(ids[key], ids[dep], ());
+        }
+    }
+    let mut components = Vec::new();
+    let mut owner = Map::new();
+    for nodes in kosaraju_scc(&graph) {
+        let members: Set = nodes.iter().map(|idx| graph[*idx].to_owned()).collect();
+        for key in &members {
+            owner.insert(key.clone(), components.len());
+        }
+        components.push(members);
+    }
+    let mut reverse = vec![Vec::new(); components.len()];
+    let mut remaining = Vec::new();
+    let mut order = Vec::new();
+    let mut ready = BTreeSet::new();
+    let mut groups = Vec::new();
+    // SCCs are emitted dependency-first. Propagate blockers before ranking ready groups.
+    for (id, members) in components.iter().enumerate() {
+        let mut status = Status::Supported;
+        let mut tested = false;
+        let mut cycle = members.len() > 1;
+        let mut deps = BTreeSet::new();
+        let mut width = 0;
+        for key in members {
+            let u = &s.units[key];
+            status = status.max(u.status);
+            tested |= !u.tested_by.is_empty();
+            width += u.signature.len();
+            for dep in &u.dependencies {
+                let d = owner[dep];
+                if d == id {
+                    cycle = true
+                } else {
+                    deps.insert(d);
+                }
+            }
+        }
+        for &d in &deps {
+            reverse[d].push(id);
+            let g: &Group = &groups[d];
+            status = status.max(g.status);
+        }
+        let depends_on = deps
+            .iter()
+            .map(|&d| components[d].first().unwrap().clone())
+            .collect();
+        let reason = format!(
+            "{:?}, {} prerequisites, {} test calls, {} signature bytes",
+            status,
+            deps.len(),
+            if tested { "direct" } else { "no observed" },
+            width
+        );
+        let priority = (
+            status,
+            cycle,
+            !tested,
+            deps.len(),
+            width,
+            members.first().unwrap().clone(),
+            id,
+        );
+        if deps.is_empty() {
+            ready.insert(priority.clone());
+        }
+        order.push(priority);
+        remaining.push(deps.len());
+        groups.push(Group {
+            members: members.clone(),
+            cycle,
+            depends_on,
+            status,
+            tested,
+            reason,
+        });
+    }
+    let mut out = Vec::new();
+    let mut pending: Vec<_> = groups.into_iter().map(Some).collect();
+    while let Some((_, _, _, _, _, _, id)) = ready.pop_first() {
+        out.push(pending[id].take().unwrap());
+        for &caller in &reverse[id] {
+            remaining[caller] -= 1;
+            if remaining[caller] == 0 {
+                ready.insert(order[caller].clone());
+            }
+        }
+    }
+    out
+}
+
+pub(super) fn build(
+    s: &Inventory,
+    since: Option<&str>,
+    routes: Option<&str>,
+) -> Result<Plan, String> {
+    let invalidation = since.map(|path| changes(s, load(path)?)).transpose()?;
+    let routes = routes.map(load::<Routes>).transpose()?;
+    if let Some(r) = &routes
+        && (r.revision != s.revision
+            || r.feature_id != s.feature_id
+            || r.measurements.keys().any(|k| !s.units.contains_key(k)))
+    {
+        return Err("route measurements do not match this revision, feature set or unit".into());
+    }
+    let proof_order = groups(s);
+    let mut switch_refusals = Map::new();
+    let mut ranked = Vec::new();
+    for group in &proof_order {
+        for key in &group.members {
+            let measurement = routes.as_ref().and_then(|r| r.measurements.get(key));
+            let reason = match measurement {
+                None => "no qualified caller route or measured cost",
+                Some(m) if !m.qualified || m.route != "process" => {
+                    "requires a qualified process route"
+                }
+                Some(_)
+                    if s.incomplete
+                        || group.cycle
+                        || group.status != Status::Supported
+                        || !s.units[key].exported =>
+                {
+                    "not a resolved supported public boundary"
+                }
+                Some(m) if m.cost_ns == 0 || m.calls_per_second == 0 => {
+                    "missing cost or call frequency"
+                }
+                Some(m) => {
+                    let cost = u128::from(m.cost_ns) * u128::from(m.calls_per_second);
+                    if cost <= u128::from(m.budget_ns_per_second) {
+                        ranked.push((cost, key.clone()));
+                        continue;
+                    }
+                    "measured cost exceeds budget: keep inside a larger process"
+                }
+            };
+            switch_refusals.insert(key.clone(), reason.to_owned());
+        }
+    }
+    ranked.sort();
+    Ok(Plan {
+        proof_order,
+        switch_order: ranked.into_iter().map(|(_, k)| k).collect(),
+        switch_refusals,
+        switch_authorized: false,
+        invalidation,
+    })
+}
+impl Plan {
+    pub(super) fn display(&self, w: &mut dyn Write) -> io::Result<()> {
+        for (idx, g) in self.proof_order.iter().enumerate() {
+            writeln!(
+                w,
+                "{}: {:?} cycle={} {}",
+                idx + 1,
+                g.members,
+                g.cycle,
+                g.reason
+            )?;
+        }
+        writeln!(
+            w,
+            "Process candidates by ascending measured cost: {:?}. No switch authorized.",
+            self.switch_order
+        )?;
+        for (k, why) in &self.switch_refusals {
+            writeln!(w, "  {k}: {why}")?;
+        }
+        if let Some(c) = &self.invalidation {
+            writeln!(
+                w,
+                "Invalidate {}: {} {:?}",
+                c.scope, c.reason, c.invalidated
+            )?;
+        }
+        Ok(())
+    }
+}

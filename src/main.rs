@@ -1,4 +1,6 @@
+mod analysis;
 mod doctor;
+mod harness;
 
 use std::{
     env,
@@ -8,6 +10,9 @@ use std::{
 };
 
 const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
+  analyze PACKAGE [--features A,B] [--json]
+  plan PACKAGE [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
+  harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64] [--features A,B]
   doctor [--tree PATH] [--json]
   demo|prove|verify --tree PATH --work PATH --unit NAME [--json] [--controls]
   record --work PATH --unit NAME [--json]
@@ -101,6 +106,18 @@ fn main() -> ExitCode {
     if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if matches!(
+        args.first().map(String::as_str),
+        Some("analyze" | "plan" | "harness")
+    ) {
+        return match analysis::run(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     match Args::parse(args.into_iter()) {
         Err(e) => {
