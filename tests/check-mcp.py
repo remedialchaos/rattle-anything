@@ -24,6 +24,7 @@ def call(name, *, notify=False, **arguments):
 
 class MCP(unittest.TestCase):
     def setUp(self):
+        self.registry = json.loads(subprocess.check_output([CLI, 'interfaces', '--json']))
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
@@ -68,6 +69,10 @@ class MCP(unittest.TestCase):
         init = replies[1]['result']
         self.assertEqual(init['protocolVersion'], VERSION)
         self.assertIn('tools', init['capabilities'])
+        mcp = self.registry['mcp']
+        self.assertIn(VERSION, mcp['protocols'])
+        self.assertEqual(init['serverInfo']['version'], self.registry['release'])
+        self.assertEqual(init['capabilities']['experimental']['rattle-anything']['schema'], mcp['schema'])
         self.assertEqual(replies[2]['error']['code'], -32600)
         return replies[3:]
 
@@ -79,7 +84,11 @@ class MCP(unittest.TestCase):
     def test_read_only(self):
         listing, denied = self.session(request('tools/list'), call('propose', **self.patch))
         tools = listing['result']['tools']
-        self.assertCountEqual([t['name'] for t in tools], ['rattle_task', 'rattle_review'])
+        operations = self.registry['mcp']['operations']
+        self.assertEqual(operations, dict(rattle_task='read', rattle_review='read',
+                                         rattle_propose='opt-in-stage', rattle_report='private-read'))
+        self.assertCountEqual([t['name'] for t in tools],
+                              [name for name, scope in operations.items() if scope == 'read'])
         for tool in tools:
             self.assertIs(tool['annotations']['readOnlyHint'], True)
             self.assertEqual(tool['inputSchema']['properties']['run']['enum'], [RUN])
