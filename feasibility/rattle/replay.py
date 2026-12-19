@@ -86,15 +86,20 @@ def _count(data):
     return f'{len(data) - data.count(0)}\n'.encode()
 
 
-def _recording(unit, source, reference, *, capture):
+def public_cases(unit, reference=None):
     cases = []
     for label, data, status, expected in _public(unit):
         output = (_observe(reference, data, status, expected, f'reference {label}')
-                  if capture else expected)
+                  if reference is not None else expected)
         cases.append(dict(stdin_sha256=_hash(data), length=len(data), status=status,
                           stdout=output.decode('ascii'), stderr=''))
-    return dict(unit=unit, source_sha256=_hash(source),
-                reference_sha256=_hash(reference.read_bytes()), cases=cases)
+    return cases
+
+
+def _recording(unit, source, reference, *, capture):
+    return dict(schema='rattle-anything/cases-v1', unit=unit, source_sha256=_hash(source),
+                reference_sha256=_hash(reference.read_bytes()),
+                cases=public_cases(unit, reference if capture else None))
 
 
 def _encode(value):

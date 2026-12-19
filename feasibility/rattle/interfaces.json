@@ -1,0 +1,34 @@
+{
+  "schema": "rattle-anything/interfaces-v1",
+  "release": "0.1.0-rc.1",
+  "cli": "rattle-anything/cli-v1",
+  "doctor": "rattle-anything/doctor-v1",
+  "inventory": "rattle-anything/rust-v1",
+  "cases": "rattle-anything/cases-v1",
+  "evidence": "rattle-anything/evidence-v2",
+  "migration": "rattle-anything/historical-cases-v1",
+  "policy": {
+    "schema": "rattle-anything/policy-v1",
+    "scope": "exploratory",
+    "promotion": "blocked",
+    "upstream": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+    "proof": "full-target",
+    "replay": "exact-process",
+    "axiom_sidecar": "reject"
+  },
+  "mcp": {
+    "schema": "rattle-anything/mcp-v1",
+    "protocols": [
+      "2025-11-25",
+      "2025-06-18",
+      "2025-03-26",
+      "2024-11-05"
+    ],
+    "operations": {
+      "rattle_task": "read",
+      "rattle_review": "read",
+      "rattle_propose": "opt-in-stage",
+      "rattle_report": "private-read"
+    }
+  }
+}

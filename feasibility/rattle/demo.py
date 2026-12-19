@@ -17,6 +17,12 @@ from proof import CRATES, Proof, hashes
 from replay import compare, record
 
 PROJECT = HERE.parents[1]
+INTERFACES = json.loads((HERE / 'interfaces.json').read_text())
+POLICY = INTERFACES['policy']
+DECISION = dict(schema=2, format=INTERFACES['evidence'], policy=POLICY,
+                scope='exploratory', promotion='blocked')
+require(POLICY['upstream'] == PIN and POLICY['scope'] == 'exploratory'
+        and POLICY['promotion'] == 'blocked', 'unexpected research policy')
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 
 
@@ -97,7 +103,10 @@ def report(work):
     require('digest' in pointer, 'incomplete run')
     require(digest(path) == pointer['digest'], 'stale decision')
     decision = json.loads(path.read_text())
-    require(decision['schema'] == 1 and decision['run'] == run, 'wrong decision')
+    require(type(decision['schema']) is int and decision['run'] == run
+            and all(decision.get(k) == value for k, value in DECISION.items()),
+            'incompatible evidence or policy: rerun in a new work directory')
+    require(decision['status'] in ('pass', 'fail'), 'invalid decision status')
     if decision['status'] == 'pass':
         require(evidence(folder) == decision['evidence'], 'stale or missing evidence')
         fresh(work, decision)
@@ -152,8 +161,8 @@ def start(args, work):
     save(latest, dict(run=run))  # A crash must not expose a previous success as current.
     folder = work / 'runs' / run
     folder.mkdir(parents=True)
-    decision = dict(schema=1, run=run, command=args.command, requested=args.unit,
-                    controls_requested=args.controls, scope='exploratory', promotion='blocked')
+    decision = dict(DECISION, run=run, command=args.command, requested=args.unit,
+                    controls_requested=args.controls)
     try:
         execute(args, work, folder, decision)
         decision.update(evidence=evidence(folder), status='pass')
@@ -186,7 +195,7 @@ def main():
         with workspace(args) as work:
             result = report(work) if args.command == 'report' else start(args, work)
     except (*ERRORS, KeyError, TypeError, AttributeError) as err:
-        result = dict(status='fail', error=str(err), promotion='blocked')
+        result = dict(DECISION, status='fail', error=str(err))
     if args.json:
         print(json.dumps(result, sort_keys=True))
     else:

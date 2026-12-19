@@ -10,6 +10,9 @@ use std::{
 };
 
 const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
+  --version
+  interfaces --json
+  migrate-recording PUBLIC.json --json
   analyze PACKAGE [--features A,B] [--json]
   adapter analyze python-calendar SOURCE [--json]
   adapter record python-calendar SOURCE --work PATH [--json]
@@ -121,6 +124,29 @@ fn main() -> ExitCode {
     if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
         println!("{HELP}");
         return ExitCode::SUCCESS;
+    }
+    if args == ["--version"] || args == ["-V"] {
+        println!("rattle-anything {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+    if args == ["interfaces", "--json"] {
+        print!("{}", include_str!("../feasibility/rattle/interfaces.json"));
+        return ExitCode::SUCCESS;
+    }
+    if let [command, path, format] = args.as_slice()
+        && command == "migrate-recording"
+        && format == "--json"
+    {
+        let err = Command::new("python3")
+            .args(["-I", "-S", "-B"])
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/feasibility/rattle/migrate_recording.py"
+            ))
+            .arg(path)
+            .exec();
+        eprintln!("cannot launch recording reader: {err}");
+        return ExitCode::FAILURE;
     }
     if args.first().is_some_and(|s| s == "adapter") {
         let err = Command::new("python3")

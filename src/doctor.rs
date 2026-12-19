@@ -85,7 +85,7 @@ pub fn run(tree: Option<&Path>, json: bool) {
             .map(|(name, ok)| format!(r#""{name}":{ok}"#))
             .join(",");
         println!(
-            r#"{{"status":"{state}","analysis_ready":{analysis},"source_ready":{source},"verified_ready":{verified},"pin":"{PIN}","checks":{{{fields}}},"note":"{NOTE}"}}"#
+            r#"{{"schema":"rattle-anything/doctor-v1","status":"{state}","analysis_ready":{analysis},"source_ready":{source},"verified_ready":{verified},"pin":"{PIN}","checks":{{{fields}}},"note":"{NOTE}"}}"#
         );
     } else {
         println!(

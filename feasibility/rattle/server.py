@@ -3,7 +3,10 @@ import json
 import sys
 
 
-VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
+from demo import INTERFACES
+
+MCP = INTERFACES['mcp']
+VERSIONS = MCP['protocols']
 
 
 def tools(args):
@@ -79,7 +82,8 @@ def serve(args, api):
             version = params.get('protocolVersion')
             phase = 'initializing'
             reply(result=dict(protocolVersion=version if version in VERSIONS else VERSIONS[0],
-                              capabilities=dict(tools={}), serverInfo=dict(name='rattle-anything', version='0.1.0')))
+                              capabilities=dict(tools={}, experimental={'rattle-anything': {'schema': MCP['schema']}}),
+                              serverInfo=dict(name='rattle-anything', version=INTERFACES['release'])))
         elif method not in ('tools/list', 'tools/call'):
             error(-32601, 'method not found')
         elif phase != 'ready':
