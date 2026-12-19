@@ -112,9 +112,43 @@ pub fn signature_types(sig: &Signature) -> Result<(Vec<String>, String), String>
     Ok((types, ret))
 }
 
+pub enum Batch {
+    Public(u64),
+    Holdout { digest: String, seed: u64 },
+}
+
+impl Batch {
+    /// Bind a fresh sample to already selected bytes. No candidate is executed.
+    pub fn after_freeze(path: &std::path::Path) -> Result<Self, String> {
+        use sha2::{Digest, Sha256};
+        use std::{
+            fs::{File, symlink_metadata},
+            io::{self, Read},
+        };
+        let meta = symlink_metadata(path).map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Err("expected a nonempty frozen regular file".into());
+        }
+        let mut file = File::open(path).map_err(|e| e.to_string())?;
+        let mut hash = Sha256::new();
+        let size = io::copy(&mut file, &mut hash).map_err(|e| e.to_string())?;
+        if size != meta.len() {
+            return Err("frozen artifact changed".into());
+        }
+        let digest = format!("{:x}", hash.finalize());
+        let mut bytes = [0; 8];
+        File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        Ok(Self::Holdout {
+            digest,
+            seed: u64::from_le_bytes(bytes),
+        })
+    }
+}
+
 /// Emit a Rust 2024 binary. Compile both crates with overflow checks and unwind.
-/// An optional decimal u64 replaces the embedded seed after candidate freeze.
-pub fn generate(sig: &Signature, path: &str, seed: u64) -> Result<String, String> {
+pub fn generate(sig: &Signature, path: &str, batch: Batch) -> Result<String, String> {
     let path = syn::parse_str::<syn::Path>(path).map_err(|_| "invalid function path")?;
     if path.segments.iter().any(|s| !s.arguments.is_empty())
         || !path.segments.last().is_some_and(|s| s.ident == sig.ident)
@@ -130,7 +164,27 @@ pub fn generate(sig: &Signature, path: &str, seed: u64) -> Result<String, String
     let (types, ret) = signature_types(sig)?;
     let size = types.iter().fold(1u64, |n, ty| n.saturating_mul(radix(ty)));
     let exhaustive = size <= 65536;
-    let count = if exhaustive { size } else { 5 + 128 };
+    let (start, count, seed_code) = match batch {
+        Batch::Public(seed) => (
+            0,
+            if exhaustive { size } else { 5 + 128 },
+            format!(
+                r#"let mut seeds = std::env::args().skip(1);
+    let seed = seeds.next().map_or({seed}u64, |s| s.parse().expect("expected decimal u64"));
+    assert!(seeds.next().is_none(), "expected at most one seed");"#
+            ),
+        ),
+        Batch::Holdout { .. } if exhaustive => return Err("domain is already exhaustive".into()),
+        Batch::Holdout { digest, seed } => (
+            5,
+            5 + 32,
+            format!(
+                r#"// Private holdout for candidate SHA-256 {digest}
+    assert_eq!(std::env::args().len(), 1, "holdout does not accept a seed override");
+    let seed = {seed}u64;"#
+            ),
+        ),
+    };
     let mut bindings = String::new();
     let mut args = String::new();
     let mut stride = 1;
@@ -167,12 +221,10 @@ pub fn generate(sig: &Signature, path: &str, seed: u64) -> Result<String, String
 compile_error!("runner requires unwinding");
 {rng}
 fn main() {{
-    let mut seeds = std::env::args().skip(1);
-    let seed = seeds.next().map_or({seed}u64, |s| s.parse().expect("expected decimal u64"));
-    assert!(seeds.next().is_none(), "expected at most one seed");
+    {seed_code}
     std::panic::set_hook(Box::new(|_| {{}}));
     {state}
-    for index in 0u64..{count} {{
+    for index in {start}u64..{count} {{
 {bindings}        let outcome = std::panic::catch_unwind(|| -> {ret} {{ {path}({args}) }});
         let value = match outcome {{
             Ok(v) => format!("{{v:?}}"),
@@ -212,7 +264,10 @@ mod tests {
             "fn f()",
         ] {
             let sig = syn::parse_str(text).unwrap();
-            assert!(generate(&sig, "subject::f", 0).is_err(), "{text}");
+            assert!(
+                generate(&sig, "subject::f", Batch::Public(0)).is_err(),
+                "{text}"
+            );
         }
     }
 }

@@ -12,7 +12,7 @@ use std::{
 const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   analyze PACKAGE [--features A,B] [--json]
   plan PACKAGE [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
-  harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64] [--features A,B]
+  harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
   doctor [--tree PATH] [--json]
   demo|prove|verify --tree PATH --work PATH --unit NAME [--json] [--controls]
   record --work PATH --unit NAME [--json]

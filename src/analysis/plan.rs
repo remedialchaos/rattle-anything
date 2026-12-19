@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 pub(super) struct Plan {
     proof_order: Vec<Group>,
     switch_order: Vec<String>,
+    switch_cost_ns_per_second: Map<u64>,
     switch_refusals: Map<String>,
     switch_authorized: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -141,7 +142,7 @@ fn groups(s: &Inventory) -> Vec<Group> {
     for (id, members) in components.iter().enumerate() {
         let mut status = Status::Supported;
         let mut tested = false;
-        let mut cycle = members.len() > 1;
+        let mut cycle = false;
         let mut deps = BTreeSet::new();
         let mut width = 0;
         for key in members {
@@ -228,6 +229,7 @@ pub(super) fn build(
     let proof_order = groups(s);
     let mut switch_refusals = Map::new();
     let mut ranked = Vec::new();
+    let mut switch_cost_ns_per_second = Map::new();
     for group in &proof_order {
         for key in &group.members {
             let measurement = routes.as_ref().and_then(|r| r.measurements.get(key));
@@ -250,6 +252,8 @@ pub(super) fn build(
                 Some(m) => {
                     let cost = u128::from(m.cost_ns) * u128::from(m.calls_per_second);
                     if cost <= u128::from(m.budget_ns_per_second) {
+                        // The checked budget bounds the product to u64.
+                        switch_cost_ns_per_second.insert(key.clone(), cost as u64);
                         ranked.push((cost, key.clone()));
                         continue;
                     }
@@ -263,6 +267,7 @@ pub(super) fn build(
     Ok(Plan {
         proof_order,
         switch_order: ranked.into_iter().map(|(_, k)| k).collect(),
+        switch_cost_ns_per_second,
         switch_refusals,
         switch_authorized: false,
         invalidation,
@@ -285,6 +290,9 @@ impl Plan {
             "Process candidates by ascending measured cost: {:?}. No switch authorized.",
             self.switch_order
         )?;
+        for key in &self.switch_order {
+            writeln!(w, "  {key}: {} ns/s", self.switch_cost_ns_per_second[key])?;
+        }
         for (k, why) in &self.switch_refusals {
             writeln!(w, "  {k}: {why}")?;
         }

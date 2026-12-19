@@ -87,7 +87,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             }
             (_, "--features")
             | ("plan", "--since" | "--routes")
-            | ("harness", "--unit" | "--seed") => {}
+            | ("harness", "--unit" | "--seed" | "--holdout") => {}
             _ => return Err(format!("unexpected option: {flag}")),
         }
         let value = it
@@ -112,12 +112,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
         let key = *options
             .get("--unit")
             .ok_or("harness requires --unit package::module::symbol")?;
-        let seed = options
-            .get("--seed")
-            .unwrap_or(&"20261219")
-            .parse::<u64>()
-            .map_err(|_| "invalid seed")?;
-        return harness(&inventory, key, seed);
+        let batch = match (options.get("--seed"), options.get("--holdout")) {
+            (Some(_), Some(_)) => return Err("choose --seed or --holdout, not both".into()),
+            (_, Some(path)) => crate::harness::Batch::after_freeze(Path::new(path))?,
+            (seed, None) => crate::harness::Batch::Public(
+                seed.unwrap_or(&"20261219")
+                    .parse()
+                    .map_err(|_| "invalid seed")?,
+            ),
+        };
+        return harness(&inventory, key, batch);
     }
     let plan = if command == "plan" {
         Some(plan::build(
@@ -206,7 +210,7 @@ impl Output {
     }
 }
 
-fn harness(inv: &Inventory, key: &str, seed: u64) -> Result<(), String> {
+fn harness(inv: &Inventory, key: &str, batch: crate::harness::Batch) -> Result<(), String> {
     let unit = inv.units.get(key).ok_or("unknown unit")?;
     if !inv.library
         || !unit.exported
@@ -219,7 +223,7 @@ fn harness(inv: &Inventory, key: &str, seed: u64) -> Result<(), String> {
     }
     let sig = syn::parse_str::<syn::Signature>(&unit.signature).map_err(|e| e.to_string())?;
     let (_, path) = key.split_once("::").ok_or("invalid unit key")?;
-    let code = crate::harness::generate(&sig, &format!("subject::{path}"), seed)?;
+    let code = crate::harness::generate(&sig, &format!("subject::{path}"), batch)?;
     write_stdout(|w| {
         write!(
             w,

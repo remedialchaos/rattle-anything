@@ -11,6 +11,7 @@ pub(super) struct Calls {
     module: String,
     locals: Set,
     names: BTreeSet<(String, usize)>,
+    local_import: bool,
 }
 struct Visitor<'a> {
     unit: &'a mut Unit,
@@ -109,6 +110,10 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     }
     fn visit_item(&mut self, i: &'ast syn::Item) {
         self.note("unresolved", i, "block-local item or import");
+        // An inner use can shadow a same-named item in the surrounding module.
+        if matches!(i, syn::Item::Use(_) | syn::Item::Mod(_)) {
+            self.calls.local_import = true;
+        }
         if let syn::Item::Fn(f) = i {
             self.calls.locals.insert(f.sig.ident.to_string());
         }
@@ -242,7 +247,10 @@ pub(super) fn resolve(
             let first = name.split("::").next().unwrap();
             let path = qualify(&inv.package, &call.module, &name, imports);
             if let Some(target) = path.filter(|p| {
-                keys.contains(p) && !ambiguous.contains(p) && !call.locals.contains(first)
+                keys.contains(p)
+                    && !ambiguous.contains(p)
+                    && !call.locals.contains(first)
+                    && (!call.local_import || matches!(first, "crate" | "super" | "self"))
             }) {
                 if unit.test {
                     tested.push((target.clone(), key.clone()));
