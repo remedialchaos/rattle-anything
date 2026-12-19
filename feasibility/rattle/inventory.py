@@ -167,8 +167,8 @@ def inventory(files: dict[str, bytes]) -> dict:
                                     'imports', 'public_apis', 'unknowns')}
     for path, data in sorted(files.items()):
         name = path.split('/')[-1]
-        build = name in ('BUILD.bazel', 'MODULE.bazel')
-        if not build and not name.endswith(('.rt', '.antt', '.bazelrc')):
+        build = name in ('BUILD', 'BUILD.bazel', 'MODULE.bazel')
+        if not build and not name.endswith(('.rt', '.rs', '.antt', '.bazelrc')):
             continue
         try:
             text = data.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
@@ -189,7 +189,7 @@ def inventory(files: dict[str, bytes]) -> dict:
         'targets': targets,
         **{key: sorted(values) for key, values in findings.items()},
         'limitations': [
-            'Direct BUILD.bazel calls only. No macro expansion, defaults, configuration or dependency resolution.',
+            'Direct BUILD or BUILD.bazel calls only. No macro expansion, defaults, configuration or dependency resolution.',
             'Line-based source hints may miss multiline declarations, generated code and indirect imports.',
             'No reachability or proof checks. Missing ensures or unconfined is a review hint, not a failed proof.',
         ],

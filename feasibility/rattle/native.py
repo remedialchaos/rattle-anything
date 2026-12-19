@@ -13,6 +13,7 @@ from time import monotonic
 from uuid import uuid4
 
 from build_gate import digest, require
+from callers import impact
 from demo import PROJECT, revision, save
 from emit import PIN, check_tree
 from exchange import identity, materialize, regular
@@ -35,6 +36,8 @@ def parse():
         parser.add_argument('--json', action='store_true')
         if name == 'new':
             parser.add_argument('--requirements', required=True, type=Path)
+        if name == 'audit':
+            parser.add_argument('--symbol')
         if name == 'strengthen':
             parser.add_argument('--max-input', type=int)
     flags = [v.split('=')[0] for v in sys.argv[2:] if v.startswith('--')]
@@ -46,13 +49,18 @@ def parse():
     return args
 
 
-@contextmanager
-def workspace(args):
+def work_path(args):
     root = args.work.resolve()
     require(root == args.work.absolute(), 'use a real work path without links or ..')
     for protected in (args.directory.resolve(), args.tree.resolve(), PROJECT):
         require(not root.is_relative_to(protected) and not protected.is_relative_to(root),
                 'use private work outside the project and both checkouts')
+    return root
+
+
+@contextmanager
+def workspace(args):
+    root = work_path(args)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(root.stat().st_uid == os.getuid() and not root.stat().st_mode & 0o077, 'need private 0700 work')
     fd = os.open(root, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
@@ -158,8 +166,9 @@ def verify(args, files, layout, result, folder):
 
 
 def plan(args, layout, files, result):
-    result.update(callers=layout.impact(), exact_property='present' if layout.exact else 'missing',
-                  recognized=True)
+    symbol = getattr(args, 'symbol', None) or f'{layout.library or layout.driver}::{layout.unit}'
+    result.update(callers=impact(files, result['inventory'], symbol, closed=True),
+                  exact_property='present' if layout.exact else 'missing', recognized=True)
     if args.command == 'strengthen':
         if args.max_input is not None:
             require(layout.library and 0 <= args.max_input <= 255, 'expected byte maximum for clamp')
@@ -181,14 +190,26 @@ def execute(args, result):
     if args.command == 'new':
         spec = requirements(regular(args.requirements))
         require(args.directory.absolute() == args.directory.resolve(), 'use a new directory without links')
+        if args.tree:
+            work_path(args)
+            require(not args.directory.resolve().is_relative_to(args.tree.resolve()),
+                    'new project must be outside the toolchain')
         materialize(args.directory, generate(spec))
-    files = source_files(args.directory)
-    result.update(inventory=inventory(files), source=identity(files), recognized=False)
+    omitted = []
+    files = source_files(args.directory, omitted=omitted if args.command == 'audit' else None)
+    result.update(inventory=inventory(files), recognized=False)
+    if omitted:
+        result['inventory']['excluded_paths'] = sorted(omitted)
+    else:
+        result['source'] = identity(files)
     try:
+        require(not omitted, 'additional project files, static audit only')
         layout = recognize(files)
     except ValueError as exc:
         if args.command != 'audit' or args.tree:
             raise
+        if args.symbol:
+            result['callers'] = impact(files, result['inventory'], args.symbol)
         result.update(status='inspected', limitation=str(exc))
         return
     plan(args, layout, files, result)

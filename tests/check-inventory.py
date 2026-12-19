@@ -7,6 +7,7 @@ import unittest
 
 RATTLE = Path(__file__).resolve().parents[1] / 'feasibility/rattle'
 sys.path.insert(0, str(RATTLE))
+from callers import impact
 from inventory import inventory
 
 
@@ -60,6 +61,22 @@ lemma = ?''',
         self.assertNotIn('convert', str(report['proof_gaps']))
         for gap in ['proved=False', 'code_only=True', 'unproved=math', '--skip-proofs', '--@rattle//:skip_proofs', '6: ?']:
             self.assertIn(gap, str(report['proof_gaps']))
+
+    def test_named_callers_are_hints_not_proof_of_reachability(self):
+        files = {
+            'BUILD': b'rattle_library(name="vendor", proved=True)',
+            'src/lib.rt': b'''pub fn cap(x: u8) -> u8 ensures bound { True } { x }
+fn wrapper() { cap(0); }
+fn decoy() { /* cap() */ log("wrapper()"); }''',
+            'src/other.rs': b'fn start() { vendor::wrapper(); cycle(); } fn cycle() { start(); }',
+        }
+        report = inventory(files)
+        self.assertIn('start: no visible ensures', str(report['proof_gaps']))
+        self.assertNotIn('cap: no visible ensures', str(report['proof_gaps']))
+        callers = impact(files, report, 'vendor::cap')
+        self.assertTrue(callers['incomplete'])
+        self.assertEqual(callers['direct'], ['vendor::wrapper'])
+        self.assertEqual(callers['transitive'], ['vendor::cycle', 'vendor::start'])
 
     def test_unknowns(self):
         with TemporaryDirectory() as scratch:

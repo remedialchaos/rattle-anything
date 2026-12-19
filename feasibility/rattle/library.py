@@ -11,7 +11,7 @@ EXACT = '    ensures exact { result ≡ specs.clip x }\n'.encode()
 BOUND = '    ensures bound { result ≤ specs.limit }\n'.encode()
 
 
-def source_files(root):
+def source_files(root, *, omitted=None):
     """Read real files only. Never build in place or follow links to Bazel outputs."""
     require(root.absolute() == root.resolve() and root.is_dir(), 'expected a real project directory')
     files = {}
@@ -25,7 +25,12 @@ def source_files(root):
             if path.is_dir():
                 visit(path)
             else:
-                files[path.relative_to(root).as_posix()] = regular(path)
+                rel = path.relative_to(root).as_posix()
+                if omitted is not None and path.name not in ('BUILD', '.bazelversion', 'requirements.json') and not (
+                        path.name.endswith(('.rt', '.rs', '.antt', '.bazel', '.bazelrc'))):
+                    omitted.append(rel)
+                else:
+                    files[rel] = regular(path)
     visit(root)
     return files
 
@@ -44,7 +49,10 @@ def requirements(raw):
             'only total byte-clamp-v1 with no errors is supported')
     name, limit = spec['library'], spec['limit']
     require(isinstance(name, str) and re.fullmatch(r'[a-z][a-z0-9_]{0,30}', name) and
-            name not in ('observer', 'std', 'core', 'rattle', 'native', 'crate', 'self', 'super'),
+            name not in ('observer std core rattle native crate self super as async await break const '
+                         'continue dyn else enum extern false fn for if impl in let loop match mod move mut '
+                         'pub ref return static struct trait true type unsafe use where while yields '
+                         'requires ensures invariant decreases').split(),
             'invalid or reserved library name')
     require(type(limit) is int and 1 <= limit <= 254, 'limit must be 1..254')
     goals = spec['non_goals']
@@ -69,11 +77,11 @@ def requirements(raw):
 
 def generate(spec, *, exact=True):
     """Only validated identifiers and integer literals enter source, never prose."""
-    files = {}
-    for path, data in source_files(HERE / 'scale').items():
-        if path == 'requirements.json':
-            files[path] = encode(spec)
-            continue
+    files = {'requirements.json': encode(spec)}
+    for path in ('.bazelversion', 'MODULE.bazel', 'scale/BUILD.bazel', 'scale/src/lib.rt',
+                 'scale/proofs/Lib.antt', 'scale/specs/Lib.antt', 'observer/BUILD.bazel',
+                 'observer/src/main.rt', 'observer/proofs/Lib.antt'):
+        data = regular(HERE / 'scale' / path)
         if exact and path == 'scale/src/lib.rt':
             require(data.count(BOUND) == 1, 'expected a single bound')
             data = data.replace(BOUND, BOUND + EXACT)
@@ -90,13 +98,6 @@ class Layout:
     spec: dict
     exact: bool
     broken: bool
-
-    def impact(self):
-        # Sound only after whole-project recognition. Both paths are fixed by the template.
-        if not self.library:
-            return dict(symbol='sequence::count_nonzero', direct=['sequence::main'], transitive=[])
-        return dict(symbol=self.library + '::clamp',
-                    direct=[self.library + '::maximum', 'observer::reading'], transitive=['observer::main'])
 
 
 def recognize(files):
