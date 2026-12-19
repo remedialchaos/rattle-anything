@@ -4,9 +4,10 @@ import os
 from pathlib import Path
 import select
 import signal
+from shutil import copyfile
 from statistics import median
 import subprocess
-from tempfile import TemporaryFile
+from tempfile import TemporaryDirectory, TemporaryFile
 from time import perf_counter_ns
 
 
@@ -74,6 +75,18 @@ def _summary(samples, size):
     }
 
 
+def _first_launch(binary, folder):
+    # Never evict the installed tool, shared libraries, or the machine's cache.
+    with TemporaryDirectory(dir=folder) as scratch, TemporaryFile(dir=folder) as empty:
+        copy = Path(scratch) / 'uniq'
+        copyfile(binary, copy)
+        copy.chmod(0o500)
+        with copy.open('rb') as image:
+            os.fsync(image.fileno())
+            os.posix_fadvise(image.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        return _run(copy, folder, [], empty, b'')
+
+
 def _measure(binaries, folder):
     start = perf_counter_ns()
     cases = _workloads()
@@ -118,6 +131,8 @@ def _measure(binaries, folder):
             'p95': 'nearest rank',
             'throughput': 'input MiB per median elapsed second including startup',
         },
+        'first_launch': {r: _first_launch(binary, folder) for r, binary in binaries.items()},
+        'first_launch_scope': 'single fresh private copy, advisory DONTNEED, shared libraries may be warm, not gated',
         'preparation_ns': preparation, 'workloads': results,
     }
 
