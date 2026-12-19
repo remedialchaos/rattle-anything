@@ -1,0 +1,58 @@
+"""Independent raw-frame oracle and checked process round-trip timings."""
+
+import subprocess
+from pathlib import Path
+from random import Random
+from statistics import median
+from time import perf_counter_ns
+
+
+def check(binary: Path, seed: bytes) -> dict:
+    executable = binary.absolute()
+    rng = Random(seed)
+
+    def run(data: bytes, expected: bytes, status: int = 0) -> int:
+        start = perf_counter_ns()
+        result = subprocess.run([executable], input=data, capture_output=True, timeout=10)
+        elapsed = perf_counter_ns() - start
+        if result.returncode != status or result.stderr or result.stdout != expected:
+            raise ValueError(
+                f"{binary}: {len(data)} input bytes: exit {result.returncode} "
+                f"(expected {status}), stderr={result.stderr[:160]!r}, "
+                f"stdout={result.stdout[:32]!r} ({len(result.stdout)} bytes), "
+                f"expected={expected[:32]!r} ({len(expected)} bytes)"
+            )
+        return elapsed
+
+    def encode(rows):
+        return b''.join(a + b for a, b in rows), bytes(a != b for a, b in rows)
+
+    def fresh():
+        old = rng.randbytes(64)
+        return old, old if rng.getrandbits(1) else rng.randbytes(64)
+
+    run(b'', b'')
+    edges = []
+    for value in range(256):
+        old = bytes([value]) * 64
+        edges.append((old, old))
+        edges.append((old, bytes([255 - value]) * 64))
+    old = bytes(range(64))
+    for i in range(64):
+        edges.append((old, old[:i] + bytes([old[i] ^ 128]) + old[i + 1:]))
+    run(*encode(edges))
+
+    rows = [fresh() for _ in range(4096)]
+    batch, expected = encode(rows)
+    run(*encode(rows + [fresh() for _ in range(4097)]))
+    malformed = [prefix + rng.randbytes(n) for prefix in (b'', batch[:128], batch)
+                 for n in (1, 63, 64, 65, 127)]
+    for data in malformed:
+        run(data, b'', 2)
+
+    timings = {}
+    for data, output in (encode(rows[:1]), (batch, expected)):
+        samples = [run(data, output) for _ in range(11)]
+        timings[str(len(output))] = {'elapsed_ns': samples, 'median_ns': median(samples)}
+    return {'edge_rows': len(edges), 'seeded_rows': len(rows), 'multi_batch_rows': 8193,
+            'malformed_lengths': list(map(len, malformed)), 'roundtrip': timings}

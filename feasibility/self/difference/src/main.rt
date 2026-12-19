@@ -1,0 +1,35 @@
+use std::io::{self, Read};
+
+// A difference anywhere in the prefix is sticky. Compare bytes, not parsed hex.
+#[total]
+fn step(changed: bool, a: u8, b: u8) -> bool
+    ensures sticky { changed ≡ true → result ≡ true }
+    ensures same { changed ≡ false → a ≡ b → result ≡ false }
+    ensures mismatch { a ≢ b → result ≡ true }
+{
+    if changed { true } else { a != b }
+}
+
+// Each record is two adjacent 64-byte strings. Publish only complete batches.
+#[unconfined]
+fn main() -> u8 {
+    let mut input = Vec::new();
+    if io::stdin().read_to_end(&mut input).is_err() { return 1; }
+    let mut data = input.as_slice();
+    let mut out = Vec::new();
+    while data.len() >= 128 {
+        let mut changed = false;
+        let mut i: usize = 0;
+        while i < 64 {
+            changed = step(changed, data[i], data[i + 64]);
+            i += 1;
+        }
+        out.push(if changed { 1 } else { 0 });
+        data = data.split_at(128).1;
+    }
+    if data.len() != 0 { return 2; }
+    match io::write_all(1, out.as_slice()) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}
