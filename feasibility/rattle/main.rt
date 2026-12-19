@@ -1,0 +1,18 @@
+#[total]
+fn clamp_percent(x: u8) -> u8
+    ensures { result ≡ specs.percent x }
+{
+    if x > 100 { 100 } else { x }
+}
+
+#[unconfined]
+fn main() {
+    let mut x: u8 = 0;
+    loop {
+        println!("{},{}", x, clamp_percent(x));
+        if x == 255 {
+            break;
+        }
+        x += 1;
+    }
+}

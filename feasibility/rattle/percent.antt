@@ -1,0 +1,11 @@
+from Prim.Native.Nat use min, ℕ, ◌≤◌
+from std.Path use ◌≡◌
+
+abbrev pub percent : ℕ → ℕ
+percent n = min n 100
+
+pub unchanged : (n : ℕ) → n ≤ 100 → percent n ≡ n
+unchanged n h = omega
+
+pub capped : (n : ℕ) → 100 ≤ n → percent n ≡ 100
+capped n h = omega
