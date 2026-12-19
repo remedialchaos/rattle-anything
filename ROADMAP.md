@@ -1,0 +1,347 @@
+# Rattle Anything execution roadmap
+
+**Plan dated 2026-12-19 · Status: design only · Next action: M0**
+
+The first useful result is a reviewable port of one Rust function. A developer should be able to reproduce its behavior comparison, inspect its contract, rerun the actual proof checker, and see a wrong implementation rejected. Build that path before a general translator, plugin system or agent integration.
+
+[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
+
+## Scope and sequencing
+
+Build an independent Rust CLI with a language-neutral core. Use it to migrate its own suitable components to Rattle over time. The same engine should serve a human at a terminal, an agent following a skill, and an MCP client. Models propose edits. Local tools decide whether a candidate passes.
+
+Three workflows share the verifier:
+
+- **Migrate:** inventory an existing program, observe its behavior, port a bounded unit, prove selected properties, compare, measure, and switch callers reversibly.
+- **Strengthen:** import existing Rattle, identify assumptions and unproved paths, add specifications or resolve proof failures without changing the public contract behind the user's back.
+- **Create:** start with examples and an explicit specification, generate a new Rattle project, and check its implementation. Never invent a legacy baseline.
+
+| Delivery point | Required milestones | What a user can demonstrate |
+| --- | --- | --- |
+| Feasibility | M0 | Build and break a real proof outside the compiler repository. |
+| First useful CLI | M1 | Reproduce a full Rust-to-Rattle comparison without a model. |
+| Rust migration alpha | M2, M3 | Plan a module, port it, diagnose a failed proof, resume and report. |
+| Assisted engineering preview | M4, M5 | Use the same checks for existing code, a new project and agent-proposed changes. |
+| Application preview | M6 | Migrate a small CLI, roll back, then run the replacement without its original runtime. |
+| Broader adoption | M7, M8 | Qualify more source languages and migrate part of this tool itself. |
+| Stable interface | M9 | Reproduce results from a clean checkout, document support limits and upgrade safely. |
+
+**Order:** M0 → M1 → M2 → M3. After M3, work on M4, M5 and M6 can proceed independently against the same evidence format. M7 can start with the M2 adapter interface but cannot claim application support before M6. M8 needs M3 and the M6 rollback path. M9 is a release decision, not a deadline. Estimate later work from measured bootstrap time, proof effort and blockers after M1 and M3.
+
+**Not in the first release:** arbitrary Cargo projects, automatic translation of unsafe code, universal semantic equivalence, new compiler backends, live production traffic, or model-written proofs accepted on trust. Unsupported constructs must produce actionable findings, not stubs that return plausible results.
+
+## First experiment
+
+Use a new, independently written Rust function `clamp_percent(x: u8) -> u8`. It returns `x` through 100 and returns 100 above it. This is small enough to inspect and has a boundary where two kinds of evidence can disagree.
+
+1. Write the Rust reference and a runner that emits one ordered result for every input from 0 through 255. Run twice and require identical records. Save the source revision, build profile and exact inputs.
+2. State the desired behavior independently: for every byte, the result is the lesser of the input and 100. No extra preconditions. Review whether the reference actually implements this policy before encoding it in AnTT.
+3. Write the Rattle function in `src/`, its mathematical definition in `specs/`, and proof in `proofs/`. Require `#[total]` on the pure function. Keep the input/output driver outside that claim. Have the driver enumerate the same 256 inputs in one process.
+4. Build the full target with proofs enabled. Match each result by input, reject missing, duplicate or extra rows, and check the process exit status. A matching count alone is insufficient.
+5. Run the following negative controls in separate workspaces. Restore the good candidate and reproduce the passing report from a fresh build.
+
+| Intentional change | Expected observation | What it protects |
+| --- | --- | --- |
+| Change the cap to 99, keep the contract | The proof fails. A separate, hand-altered output fixture reports `100 → expected 100, got 99`. | A real error is visible through both mechanisms without running an unproved binary. |
+| Change the cap to 99 **and** prove a matching new contract | The new proof can pass, but replay fails and contract drift blocks promotion. | A proof of the wrong requirement cannot approve a port. |
+| Keep correct code, remove a required proof with no automatic replacement | The original behavior evidence remains historical. A fresh verified build fails. | Replay cannot replace verification. |
+| Omit input 255 or duplicate 100 in the output | The comparison rejects the evidence even if every received value is correct. | Missing observations never count as matches. |
+| Enable proof skipping or introduce an undeclared assumption | The policy rejects the result even if the build command succeeds. | A successful process exit is not a verification verdict. |
+
+**What success means:** exhaustive observed agreement on one finite input domain, plus a checked contract for one Rattle function under stated assumptions. It is not a proof of the Rust compiler, the runner, or the general translation process.
+
+## Evidence policy
+
+Store the requested target and observed facts separately. The following levels are **project policy presets**, not language features. Each migration level includes the earlier requirements. A stronger individual fact can exist without all the lower levels passing. Report it separately rather than rounding up.
+
+| Level | Target | Minimum evidence for a migration |
+| --- | --- | --- |
+| L0 | Build | Candidate builds. Label any proof-skipped artifact unproved and ineligible for promotion. |
+| L1 | Replay | All required recorded and fresh cases match under a versioned comparison policy. Exhaustive domains need no extra sampling. Zero missing cases. No safety claim from replay. |
+| L2 | Verified safety | L1 plus full proof-enabled build covering the selected unit and required dependencies, with trust checks passed. |
+| L3 | No panic | L2 plus a checked no-panic guarantee for the selected scope. No claim of termination. |
+| L4 | Functional | L3 plus a reviewed behavioral postcondition checked for every selected function on return. |
+| L5 | Total | L4 plus checked totality for the selected pure computation, under documented execution assumptions. |
+
+**Default:** request L2 for migrations, recommend L4 for pure library APIs and L5 for bounded computations. Resolve project → module → function overrides before building. Show every effective target in the plan. A failed L5 run stays failed at L5 even if useful L2 evidence exists. An explicit policy change creates a new decision and a new run, never a relabeled old result.
+
+- For greenfield or existing Rattle without an original, set legacy comparison to `not_applicable` with a reason. Require independent examples or property checks. Report specific proof properties, not a fictional migration level.
+- Separate observable behavior, build verification, no-panic, functional postconditions, termination, trust assumptions and performance. `pass`, `fail`, `blocked`, `not_run`, `stale` and `not_applicable` have distinct meanings. Only demonstrated required passes qualify.
+- No single project-wide “verified” badge. Count named units meeting their own targets over **all planned units**, including unsupported ones. Also show cases matched/required, changed contracts, uncovered exports, unresolved proof goals, ignored paths, fallbacks and foreign calls.
+- Default to no added axioms, no omitted modules, no proof-skipping flags, and no foreign calls in the fully verified path. Report the upstream trusted base separately. Record exceptions by scope, reason and revision as conditional results, not ordinary passes.
+- Totality is inappropriate for an I/O shell. Prove the computation, exercise the shell through external observations, and identify precisely where the proof ends. Resource exhaustion and the upstream machine assumptions remain limitations.
+
+### Example decision
+
+```text
+unit: limits::clamp_percent       requested: L5
+behavior: FAIL                    156 mismatches / 256 required
+first difference: input 100       expected 100, observed 99
+candidate contract: PASS          cap = 99, total
+reviewed contract: CHANGED        cap = 100
+promotion: BLOCKED                restore the reviewed cap and rerun
+```
+
+This is a proposed diagnostic for the second negative control. A developer can tell whether to change code, reconsider the specification, or investigate the recording. A changed requirement belongs in a separate reviewed change, not a normalization rule added to make a test pass.
+
+## Engine
+
+Start with one Rust package and small internal modules. Split crates only when a second consumer needs a stable boundary. Use upstream Rattle, Bazel and AnTT as tools, not reimplementations. Learn from Rust Anything's recording and incremental migration workflow without importing its code, templates or branding.
+
+| Component | Owns | Must not decide |
+| --- | --- | --- |
+| Workspace and planner | Source snapshots, dependency graph, migration order, requested targets, resume state | Whether a generated proof is valid |
+| Source adapter | Discovery, type and effect facts, runner generation, value encoding, unsupported constructs | Global approval or rollback policy |
+| Recorder and comparator | Deterministic cases, observations, first difference, coverage and drift | Whether a mathematical specification is adequate |
+| Rattle target | Crate layout, generated code, Bazel invocation, diagnostics, trusted inputs and proof evidence | Whether to loosen the contract |
+| Specification and proof library | Reviewed models, reusable lemmas, applicability conditions and examples | Unconditional trust in generated statements |
+| Policy evaluator | Required checks, stale inputs, reasons for refusal, readiness and rollback eligibility | Editing inputs to get a pass |
+| CLI, skill and MCP | Present the same operations, progress, structured failures and recovery choices | Alternate acceptance logic |
+
+### State and reproducibility
+
+Use a reviewable project policy file and a private, ignored run directory. Start with versioned files, not a database or hosted service. Separate portable review artifacts from raw recordings. Each run records:
+
+| Record | Required content |
+| --- | --- |
+| Plan | Run ID, schema version, source revision and actual content digests, build flags, public boundaries, unit IDs, dependency edges, exclusions and per-unit policy |
+| Cases | Stable case ID, input type and payload, origin, seed, expected return or error, observed effects, comparator version and normalization rules |
+| Candidate | Generated file manifest, mapping back to original symbols, human edits, contract version, reviewed input domain and dependency pins |
+| Verification | Toolchain identity, target, build options, proof scope, relevant diagnostics, assumptions, axiom inventory and artifact identity |
+| Decision | Required vs observed evidence, mismatches, blocked units, benchmark conditions, next action and reversible switch record |
+
+Write results atomically. Resume only completed stages with unchanged inputs. A source change invalidates affected recordings and downstream callers. A contract, imported lemma, compiler or build-rule change invalidates dependent proofs. A comparison change invalidates previous comparisons. A new binary requires new replay and benchmarks. Preserve previous reports as history, never current evidence. Interrupted stages remain incomplete.
+
+Default to exact comparisons. Encode numbers without a lossy conversion, distinguish byte strings from text, and preserve error categories. Add language-specific representations only with paired examples. Reject unknown values rather than silently stringifying them. Track approved deviations separately from exact matches.
+
+### Trust and data boundaries
+
+Read-only analysis must not execute a repository, fetch dependencies, start a model, or change the working tree. Running a project, recording its behavior and sending a task to an agent are three separate capabilities. Enable each explicitly for a trusted workspace. A repository file cannot grant those capabilities.
+
+Run approved builds against immutable inputs with a private output directory, a minimal environment, no inherited credentials and resource limits. Provision dependencies separately. Bound captured output and exclude raw recordings from commits and reports by default. Provide a preview of exported fields, a retention period and a command to remove a run's sensitive payloads. Missing evidence after deletion requires a new recording. The report may describe the earlier result but cannot authorize a fresh switch.
+
+### Proposed command surface
+
+These are design targets, **not installation or usage instructions**. Each command should work without a model unless an agent is explicitly selected.
+
+```text
+rattle-anything doctor
+rattle-anything analyze .
+rattle-anything plan . --target L5
+rattle-anything record . --unit limits::clamp_percent
+rattle-anything specify . --unit limits::clamp_percent
+rattle-anything port . --unit limits::clamp_percent
+rattle-anything prove . --unit limits::clamp_percent
+rattle-anything verify .
+rattle-anything diff .
+rattle-anything bench .
+rattle-anything report . --json
+rattle-anything migrate . --target L5 --agent jcode
+```
+
+`prove` works on open goals. `verify` checks the frozen candidate with the real toolchain. `diff` compares behavior. `report` explains the decision without re-executing code. `migrate` orchestrates these steps and stops before changing active callers. Add `apply` and `rollback` only with M6. Provide stable machine-readable failure categories for mismatch, proof failure, incompatible input, missing prerequisite, stale evidence and interrupted execution.
+
+## Milestones
+
+### M0. Establish the real toolchain
+
+**Owner:** toolchain integration. **Depends on:** a trusted build environment. **Output:** a pinned setup recipe, one external Bazel project and a dated feasibility report.
+
+1. Start with the [upstream build instructions](#sources). Use an isolated, trusted x86-64 Linux runner. Check AVX2 for tooling and the stronger x86-64-v3 and Linux model assumptions for verification claims. Record CPU, kernel, available memory, disk, Bazel version, Rust toolchain, compiler revision and flags.
+2. Budget from upstream guidance: about 16 GiB RAM and 10 GB disk for normal use, 32 GiB RAM for source bootstrap, and about 100 GB disk for the full upstream test suite. The upstream bootstrap estimate is 4–6 hours on 12 cores, not a local benchmark. Use a suitably sized runner for bootstrap rather than assuming a smaller development machine can build it. Do not use an unidentified prebuilt compiler.
+3. Check out the complete pinned upstream tree. Build AnTT and Rattle using the documented bootstrap. Record bootstrap identity and results. Run the upstream `cat` example with known stdin and the stack test before generating our own files.
+4. Follow the external module example, adjusting both module and Bazel configuration paths. Build and run the first experiment outside upstream. Introduce a false postcondition. Inspect the actual error, successful build output, axiom report and relevant artifacts before designing a parser.
+5. Repeat a full build in a fresh output directory. Compare cold and incremental time, peak memory, and whether a changed spec invalidates the old verdict. Document cache boundaries and the minimum reliable clean-run recipe.
+
+Upstream smoke checks, from the pinned checkout's `rattle/` directory **after** bootstrap:
+
+```sh
+printf 'hello\n' | bazel run //tests/programs/cat
+bazel test //tests/runner/stack:stack_test
+```
+
+Require exactly `hello` followed by a newline on program stdout, successful exit and a passing test result. Neither command alone qualifies the external module.
+
+**Pass:** the independent project builds and runs, the false claim is rejected for the intended reason, and a fresh build restores the correct result. **If blocked:** record the exact failing command and prerequisite. Static analysis and Rust recording can continue. The verified milestone remains blocked until a proof-enabled build passes.
+
+### M1. Ship the smallest repeatable migration
+
+**Owner:** Rust CLI and comparison engine. **Depends on:** M0 for the integrated pass. **Output:** one runnable tutorial with a checked-in reference, candidate, specification and proof.
+
+1. Implement `doctor` with separate readiness for analysis, source execution and verified builds. Report missing requirements and remediation without installing anything.
+2. Implement explicit selection of one known Rust function. Use a hand-authored case runner and port before generalizing generation. Capture return value, exit status and stderr. Distinguish an expected application error from a harness failure. Keep expected answers independent of the candidate.
+3. Implement run manifests, exact replay, first differing input, the full verifier invocation and a text/JSON decision. Expose the individual stages and a single repeatable demo command.
+4. Run all first-experiment controls. Separate verifier diagnostics from tool failures. Make stale or missing evidence fail the relevant gate, even when a previous successful report exists.
+5. Have a second clean checkout follow only the tutorial. Record wall time, peak memory, manual steps and unresolved assumptions.
+
+**Pass:** 256/256 inputs, checked total contract and all negative controls detected without an agent or network calls to a model. The original checkout is unchanged. A reviewer can reproduce the decision from the documented inputs.
+
+### M2. Analyze a real Rust module and plan a safe order
+
+**Owner:** source adapter and planner. **Depends on:** M1 record format. **Output:** read-only inventory, compatibility report, dependency-aware plan and generated harnesses.
+
+1. Start with source parsing and manifests without executing project code. Inspect modules, visibility, signatures, dependencies, conditional compilation and obvious side effects. Label unresolved names, macro expansion and dynamic dispatch as unknown rather than inventing edges. Use trusted build metadata only in an explicitly selected execution mode.
+2. Record a stable unit key from package, module and symbol, plus separate revision and feature-set identities. Group cycles into single migration units. Prefer dependency leaves with small interfaces, deterministic behavior, meaningful tests and high reuse. Explain each ranking.
+3. Add a versioned compatibility catalog. A finding includes location, relevant toolchain pin, evidence, severity, an alternative and a probe to revisit it. Distinguish `supported`, `needs rewrite`, `blocked` and `unknown`.
+4. Generate runners for supported scalar arguments, booleans, then bounded sequences and result types. Cover minimum and maximum values, empty inputs, overflow policy and errors. For larger domains save seeds and hold back fresh cases until the candidate is frozen.
+5. Exercise a small multi-module Rust library with two callers, a shared dependency, a cycle and an unsupported export. Show which callers need new evidence after the shared dependency changes.
+
+| Finding | First response | Evidence required to close |
+| --- | --- | --- |
+| Procedural macro or build script | Identify generated behavior and propose a small explicit implementation or isolate the boundary. | Reviewed expansion or replacement with replay coverage. |
+| Missing library function or contract | Prefer a supported equivalent or a small verified helper. | Equivalent cases and a checked contract for the required property. |
+| Overflow, casts, indexing or NaN | Record source build mode and behavior, then encode checked, wrapping or explicit error semantics. | Boundary cases and proof obligations consistent with that choice. |
+| Native dependency or foreign caller | Separate process-level behavior from the proof scope. | Explicit trust boundary or replacement without foreign code. |
+| Unsupported async, I/O or unsafe construct | Keep the original path. Propose extracting a pure core first. | Supported build and regression cases before moving the boundary. |
+
+**Pass:** repeated analysis gives the same plan, cycles stay intact, blocked exports remain visible, and a changed dependency invalidates the right callers without rebuilding an unrelated unit. No project hooks run during static analysis.
+
+### M3. Generate specifications, ports and proofs
+
+**Owner:** Rattle target and proof engineering. **Depends on:** M2. **Output:** reviewed contracts, inspectable patches, a bounded repair loop and an initial proof library.
+
+1. Draft a specification from API documentation, tests, observed behavior and source logic. For each clause record its origin, quantified input domain, failure behavior and examples that would disprove it. Flag contradictions between documented intent and actual behavior. Default to preserving observed behavior and surface any proposed bug fix separately.
+2. Reject empty input domains, tautological postconditions, undocumented assumptions and contracts that merely restate the candidate. Check boundary witnesses and known counterexamples. Require explicit review of semantic changes. Freeze the selected specification and policy before running repair.
+3. Generate a clean external Bazel project and map each Rust symbol to its Rattle counterpart. Use the Rust dialect for compatible code where helpful. Move selected functions to explicit `.rt` contracts. Never equate dialect compatibility with proof completion.
+4. Capture the open goal, file and span, known facts and tool version. Try compiler automation first, then a suitable lemma, local assertion, invariant or decreasing measure. Distinguish ordinary proof obligations from unsupported compiler behavior and resource failures.
+5. Permit edits only in the candidate and proof files for the selected scope. Start with a maximum of three repair attempts per goal and a configurable total time budget. Stop after two identical failures with no new evidence. Produce a small reproduction and proposed next action. Never drop a test, strengthen a precondition, weaken a postcondition, add an axiom or disable proofs as a repair.
+6. Rebuild the complete frozen candidate after incremental success. Rerun replay including held-out cases. Store the final evidence independently of model reasoning or a model's claim of success.
+
+**Proof library:** begin with bounded arithmetic, order and clamping. Add range and sequence lemmas when a second port needs them, then loop invariants and termination measures. Each entry needs a precise statement, imports, assumptions, toolchain range, a working example, a near-miss where it must not apply and a clean downstream rebuild. Keep reusable lemmas separate from private implementation proofs. Track all consumers when a lemma changes.
+
+**Pass:** a branch, a bounded loop and a failure-returning function each have a reviewed specification, checked implementation and replay evidence. A broken invariant yields a useful goal. A deliberately weakened specification and a stale lemma both block promotion. A budget-exhausted run resumes without losing human edits.
+
+### M4. Support new and existing Rattle projects
+
+**Owner:** native project workflow. **Depends on:** M3. **Output:** `new`, `audit`, `strengthen` and `repair` workflows using the same verifier.
+
+- **New project:** gather examples, error behavior and non-goals. Produce a standalone library or CLI layout, minimal Bazel configuration, first contract, failing example and implementation. Keep pure logic separate from I/O.
+- **Existing project:** inventory targets, external dependencies, unproved modules, assumptions, imported definitions and public APIs. Capture the original verdict before edits. Distinguish a missing property from a failed proof.
+- **Strengthening:** propose the smallest contract improvement with counterexamples and a caller impact report. Recheck callers and imported lemmas, rerun available examples and compare the before/after assumption inventory.
+
+**Pass:** a new library builds from its documented requirements, a deliberately broken existing proof is repaired without weakening its statement, and an attempted incompatible precondition change identifies the affected callers. Neither path fabricates Rust replay evidence.
+
+### M5. Add provider-independent assistance
+
+**Owner:** integrations. **Depends on:** M3 and stable CLI result categories. **Output:** `/rattle-anything`, a local MCP server and a command adapter.
+
+1. Define one bounded task envelope: unit, allowed files, immutable policy and contract digests, redacted diagnostics, relevant examples, attempt budget and requested patch. Support manual file exchange first. Send no recordings or project contents to external providers by default.
+2. Implement a custom executable adapter using explicit arguments and structured input, with timeouts, cancellation and output limits. Treat every proposed patch as untrusted. Reject path escapes, changes to reference data and edits outside the task. Review generated source and build actions before running them in a trusted environment.
+3. Publish one skill describing discovery, planning, migration, proof repair, reporting and when to stop. Expose read-only MCP operations first, then scoped write operations with explicit workspace and run IDs. Do not expose general shell access.
+4. Qualify Jcode, Antigravity, Claude Code, Codex, OpenCode, custom commands and compatible MCP clients individually. Record tested versions, interfaces, permissions and any unsupported features. No bundled subscription, required cloud account or automatic provider fallback.
+
+**Pass:** a manual run, an actual agent run and an MCP client produce the same decision for the same frozen candidate. A malicious or malformed patch is rejected, cancellation preserves prior evidence and removing agent access still leaves the core workflow usable. Claim individual client support only after its own real round trip.
+
+### M6. Migrate a complete application reversibly
+
+**Owner:** application migration and performance. **Depends on:** M3. **Output:** a small standalone CLI migration, switch plan, benchmark report and rollback rehearsal.
+
+1. Choose an independently maintained, trusted test application with argument parsing, a pure transform, output and error cases. Freeze its CLI contract including stdin, stdout, stderr, exit status and file effects. Capture real representative workloads with synthetic data.
+2. Profile the original. Move the pure core first. Use an external Rust orchestrator to compare separate processes rather than assuming verified in-process bindings. Track startup, serialization and calls back to the original separately. Do not replay side effects against live systems.
+3. Move one boundary at a time. Run both implementations on the same isolated inputs while the original remains authoritative. Count candidate-only successes separately from fallback-assisted results. Add error paths and whole-application cases after each move.
+4. Benchmark release-equivalent builds under identical conditions. Alternate execution order, distinguish cold startup from warm throughput and report raw samples, median, tail latency, memory and variation. Set the regression tolerance before the run. Treat noisy results as inconclusive, not speedups.
+5. Produce a dry-run patch and rollback manifest. Switch only selected callers when the requested policy passes. Detect concurrent edits and refuse to overwrite them. Rehearse rollback to the exact original behavior, then reapply from clean evidence.
+6. Remove fallback paths from the candidate. Run in a clean environment without the original executable, source tree or runtime support files. Recheck public behavior, dependencies, assumptions and residual obligations. Extend from CLI to libraries and then isolated service request/response replay only after separate capability checks.
+
+**Pass:** every required application case passes with zero unexplained differences, zero fallbacks and no original runtime dependency. A deliberately changed exit code blocks the switch. Rollback passes the original corpus. Report the verified core separately from the tested shell. No deployment is implied.
+
+### M7. Expand language support by evidence
+
+**Owner:** adapter maintainers. **Depends on:** M2 for discovery, M3 for verified ports, M6 for application qualification. **Output:** an adapter kit and a public capability matrix.
+
+| Wave | Candidates | First semantic risks to resolve |
+| --- | --- | --- |
+| Reference | Rust | Build profiles, traits, macros, ownership, panics and native dependencies |
+| Dynamic | Python, JavaScript, TypeScript | Unbounded integers, absent vs null values, exceptions, Unicode, object order and async effects |
+| Compiled | Go, Java, C#, Kotlin, Swift | Integer widths, error conventions, references, runtime services and concurrency |
+| Additional | Ruby, PHP, PowerShell, C, then demand-led additions | Coercion, streams, environment, encodings, memory ownership and undefined behavior |
+
+Implement one language at a time within a wave. A source adapter must describe discovery, callable boundaries, supported value types, effect handling, runner construction, error mapping, fresh case generation and unsupported conditions. Do not require a language-neutral representation of every possible program. Translate a supported boundary with explicit semantics.
+
+**Qualification:** score analysis, recording, replay, verified function, module and standalone application independently. For each advertised capability retain a real project, a boundary case, a known-bad port and a clean reproduction. Block undefined or indeterminate reference behavior rather than choosing an arbitrary expected value. A second adapter must integrate without changing proof acceptance rules.
+
+**Pass:** a non-Rust source produces a checked Rattle function through the same policy engine. Its deliberately wrong port fails for a language-specific reason. The published matrix distinguishes planned, experimental, qualified and unsupported cells.
+
+### M8. Migrate Rattle Anything itself
+
+**Owner:** core maintainers. **Depends on:** M3 and M6. **Output:** a reversible self-migration with independently checked evidence.
+
+1. Analyze the Rust engine using the released Rust version. Rank pure candidates by interface size and usefulness. Start with a deterministic comparison primitive, not process execution, filesystem control or final acceptance logic.
+2. Freeze an independently reviewed specification and run the old Rust and new Rattle paths over the regression corpus and generated cases. Check proof properties and measure process overhead. Keep the Rust implementation as the reference during qualification.
+3. Run the new component in shadow mode on the project's own examples. Use the previous release and upstream tools to validate the change. A component cannot be the sole judge of its own replacement.
+4. Expand to value comparison, planning helpers and report transformations only where the evidence justifies it. Keep Rust orchestration for missing process and ecosystem features. Revisit each retained boundary when the compatibility catalog changes.
+
+**Pass:** one useful component runs by default in the research build, survives a clean bootstrap and passes the old implementation's corpus. A deliberately wrong result is caught independently and rollback restores the Rust path. Describe this as partial self-migration until the entire build and runtime are independently reproducible without the Rust host.
+
+### M9. Stabilize the interfaces and distribution
+
+**Owner:** release engineering. **Depends on:** demonstrated workflows and the [release checks](#release-checks). **Output:** a reproducible research release, support matrix, tutorials and upgrade instructions.
+
+- Version the CLI output, policy schema, case encoding, evidence format and MCP operations. Read an earlier supported artifact or provide a migration command. Never convert an old trust decision into current evidence without rerunning affected checks.
+- Document installation from a clean source checkout, verified runner setup, offline operation after provisioning, troubleshooting, removal, and the exact files written. Separate the lightweight analyzer from heavy verification prerequisites.
+- Ship tutorials for one function, a module, a whole CLI, proof repair, a new project and a custom agent. Include a failing example and recovery for each. Publish only capability claims backed by reproducible results on named platforms.
+- Pin the upstream toolchain. Treat any new upstream revision or maintained fork as a new qualification target. Rebuild examples and negative controls before changing the default. Keep the repository without a project license. Do not bundle third-party source or binaries without a separate distribution review.
+
+**Pass:** another developer can reproduce the documented happy path and diagnose a failed gate without private infrastructure or an agent account. Stable refers to the interface, not to the safety or production readiness of the upstream research toolchain.
+
+## First work queue
+
+Each row should become one small change with its own reproduction instructions. Keep the first integrated path serial until the observed diagnostics and artifact formats are understood.
+
+| ID | Depends on | Change | Acceptance evidence |
+| --- | --- | --- | --- |
+| 01 | None | Qualify a trusted runner and pin the complete upstream revision. | Resource and platform inventory, exact tools, explicit unmet prerequisites. |
+| 02 | 01 | Bootstrap and run upstream examples. | Build identity, `cat` output and stack test result. |
+| 03 | 02 | Build an external target with a true and a false claim. | Full build succeeds, false assertion fails for the expected reason, clean rebuild succeeds. |
+| 04 | None | Write the Rust percent-cap reference and exhaustive runner. | Two identical, complete 256-input recordings with boundary values inspected. |
+| 05 | 03, 04 | Write the Rattle port, independent specification, proof and runner. | Full proof verdict, raw outputs, comparison and measured build costs. |
+| 06 | 05 | Run the negative controls by hand. | Failure examples, restored clean result and a list of required diagnostics. |
+| 07 | 06 | Create the minimal Rust CLI around the observed commands. | `doctor` distinguishes analysis-only, missing toolchain and verified-ready states. |
+| 08 | 07 | Add evidence records and deterministic comparison. | Wrong cap, missing row, duplicate input and stale candidate cannot pass. |
+| 09 | 08 | Connect full verification and policy evaluation. | Failed proof, skipped proof, undeclared assumption and changed contract are distinct outcomes. |
+| 10 | 09 | Package the no-agent walkthrough. | Reproduction from another clean checkout, recorded resource use and first release decision. |
+
+At that point, select the first real Rust module from observed repositories. Publish why it was chosen, the estimated manual proof effort, and which unsupported features would prevent a complete migration. Defer broad adapter work until the Rust path is repeatable.
+
+## Release checks
+
+### Test strategy
+
+| Lane | When | Required checks |
+| --- | --- | --- |
+| Fast Rust checks | Each engine change | Focused behavior tests, formatting, linting, schema compatibility and deterministic plan ordering. |
+| Source adapter | Each adapter change | Real source runtime, supported and rejected types, language-specific errors, reference drift and known-bad ports. |
+| Full proof and replay | Every change affecting claims, before release | Fresh trusted runner, pinned compiler, clean full build, exhaustive small domain, held-out larger cases, negative proof and policy controls. |
+| Integration | Each affected client or protocol change | CLI/JSON consistency, an actual client round trip, interruption, refused edits and recovery. |
+| Application and benchmark | Before switching a boundary or making performance claims | Isolated end-to-end replay, fallback accounting, regression budget, clean-runtime and rollback drills. |
+| Release reproduction | Each release candidate | Fresh checkout, documented bootstrap, previous-format import, no-agent walkthrough and support matrix reconciliation. |
+
+Never execute an unreviewed pull request on a privileged proof runner. Separate trusted qualification from routine checks. Missing prerequisites are visible blockers, not skipped successes. For each regression test, deliberately reproduce the break once and confirm the test fails for the intended reason before restoring the fix. Track tests added, removed and elapsed time before and after each change.
+
+### Operating limits and recovery
+
+| Risk | Detection | Response |
+| --- | --- | --- |
+| Toolchain is unavailable or exceeds resources | Readiness failure, timeout or resource log | Keep analysis available. Move verification to a suitable trusted runner and preserve the blocked verdict. |
+| Specification is wrong or vacuous | Missing domain witness, counterexample, source disagreement or unexpected contract diff | Stop repair. Resolve the requirement, version the spec and recheck affected callers. |
+| Recording is nondeterministic | Repeated source runs disagree | Isolate clocks, randomness, locale and effects. Require explicit comparison semantics or mark the boundary unsupported. |
+| Evidence is stale | Changed inputs, dependency, build flags or unexpected cache reuse | Freeze a new snapshot and rebuild affected stages in a fresh output directory. |
+| Tool cannot prove a valid construct | Same open goal after bounded attempts | Reduce to a small reproduction, suggest a simpler implementation or keep the original path. |
+| Sensitive data enters a run | Recording or export contains an unapproved field | Keep raw data local and private. Stop export. Regenerate a minimal synthetic case and revalidate it. |
+| Agent response changes the rules | Patch touches policy, originals, baseline cases, build configuration or reviewed specifications | Reject the patch and retain the previous candidate. Route legitimate changes through separate review. |
+| Switching causes a regression | Failing replay, performance limit, fallback or changed live files | Keep the original selected, or use the recorded rollback if already switched. Preserve unrelated edits. |
+
+### Decision record
+
+For every milestone record the tested revision, environment, required checks, actual results, evidence locations, blockers, next action and rollback point. Keep a single current status table and move old results into version history. Do not calculate progress from lines translated or proofs generated.
+
+At the end of M1 measure time to first verified port, clean and incremental build time, peak memory and false accepts on the negative controls. At M3 add proof attempts per accepted unit, manual interventions, unsupported units and reasons. At M6 add candidate-only coverage, fallback count, runtime cost and time to roll back. Use those measurements to set realistic budgets for the next milestone. A single false acceptance blocks release regardless of throughput.
+
+## Sources
+
+Design references inspected for this plan, not results of a local compiler run. The pinned Rattle snapshot describes an unmaintained, unaudited research preview. Use reviewed, trusted inputs only. Isolation reduces accidental effects but does not make hostile inputs supported.
+
+- [Rattle project status and overview](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/README.md) and [build requirements](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/README.md): platform and bootstrap planning.
+- [Language guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md) and [external module example](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/tests/outside): contracts, project layout, verification modes and limitations.
+- [Threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) and [AnTT primer](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/docs/primer.md): trusted components, proof language, assumptions, cache risks and foreign code.
+- [Rust Anything](https://github.com/erkamyaman/rust-anything/blob/a2a4601ddc3f22b60084c3f94de382a9044e3bad/README.md): inspiration for recording the original, replaying against the port and migrating in reversible units. The evidence presets, proposed commands and milestones above are this project's design.
