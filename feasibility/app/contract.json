@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "reference": "GNU coreutils uniq 9.4",
+  "sha256": "d41e6d21d82a59878ce50fd5a8ec60d0ca33e107b52d6f633fa40bddb953a764",
+  "argv0": "uniq",
+  "locale": "C",
+  "options": ["-i", "-u", "-d"],
+  "operands": "Leading separate flags then optional regular input and distinct output. A dash means standard stream.",
+  "transform": "Adjacent runs of LF-delimited byte records. Retain first spelling, fold ASCII for -i, emit singletons for -u or duplicates for -d. Terminate the final record.",
+  "state": "Private LF records, ASCII printable fields, nonempty, no adjacent byte-exact duplicates. Never alias input and output.",
+  "compare": ["stdout bytes", "stderr bytes", "exit status", "regular file names, modes and contents"],
+  "benchmark": {"median_ratio": 3, "slack_ms": 5, "max_relative_mad": 0.25, "rule": "max(3 * baseline, baseline + 5 ms) for each workload"},
+  "route": "private process only, no fallback or live deployment"
+}
