@@ -2,11 +2,11 @@
 
 **Port one piece at a time. Compare it with the original. Prove the properties that matter.**
 
-Rattle Anything is an experimental Rust CLI for planning migrations and comparing a Rust reference with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The proof demo supports two hand-written ports: `clamp_percent` for every byte and `count_nonzero` for sampled byte sequences. It does not translate arbitrary code or change callers.
+Rattle Anything is an experimental Rust CLI for planning migrations and comparing a Rust reference with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The manual port workflow adds reviewed drafts, a bounded repair loop and replay for three fixed examples: a clamp, a byte validator returning `Result` and a loop counting nonzero bytes. It does not translate arbitrary code or change callers.
 
-**[Plan a Rust migration](M2.md)** · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
+**[Inspect and repair a port](M3.md)** · [Plan a Rust migration](M2.md) · [Run the two-port tutorial](M1.md) · [Bootstrap and feasibility results](FEASIBILITY.md) · [Execution roadmap](ROADMAP.md)
 
-From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof demo. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
+From a clean checkout on Linux with Git, Rust (tested on 1.98.0), a linker and Python 3.11+ for the proof and port commands. If needed, cache the CLI dependencies once with `cargo fetch --locked` here, never inside an untrusted project.
 
 ```sh
 scratch=$(mktemp -d)

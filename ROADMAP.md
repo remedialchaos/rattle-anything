@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results)**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance)**
 
-The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. Next is [M3](#m3-generate-specifications-ports-and-proofs): reviewed specifications and bounded port and proof changes. Independently protected approvals and production switching remain open.
+The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. Next is [M4](#m4-support-new-and-existing-rattle-projects): new and existing Rattle projects. Independently protected approvals and production switching remain open.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
@@ -235,6 +235,7 @@ Require exactly `hello` followed by a newline on program stdout, successful exit
 
 ### M3. Generate specifications, ports and proofs
 
+**Local result:** [Three checked examples, repaired loop and misuse controls](M3.md#local-acceptance). Model-free, closed templates and local digest acknowledgements only. No independent sign-off or general Rust translation.
 **Owner:** Rattle target and proof engineering. **Depends on:** M2. **Output:** reviewed contracts, inspectable patches, a bounded repair loop and an initial proof library.
 
 **Model-free first.** Define the task envelope here, before integrations: selected unit, allowlisted files and editable regions, immutable approval and baseline references, redacted diagnostics, relevant cases, requested patch, attempt and time budgets. Support manual file exchange. Without a provider, `specify` drafts a review checklist and clauses, `port` emits a marked scaffold and mappings, and `prove` runs native automation and lists unsolved goals. Humans fill in unresolved semantics. Missing fields and placeholders block verification even if the generated file compiles.
