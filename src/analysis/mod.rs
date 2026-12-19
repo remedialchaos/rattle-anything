@@ -1,5 +1,6 @@
 //! Read-only, syntax-level analysis. No Cargo, git, rustc, build scripts or expansion.
 mod catalog;
+mod difference;
 mod inspect;
 mod plan;
 mod source;
@@ -86,7 +87,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 continue;
             }
             (_, "--features")
-            | ("plan", "--since" | "--routes")
+            | ("plan", "--since" | "--routes" | "--engine")
             | ("harness", "--unit" | "--seed" | "--holdout") => {}
             _ => return Err(format!("unexpected option: {flag}")),
         }
@@ -124,10 +125,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return harness(&inventory, key, batch);
     }
     let plan = if command == "plan" {
+        if options.contains_key("--engine") && !options.contains_key("--since") {
+            return Err("--engine requires --since".into());
+        }
         Some(plan::build(
             &inventory,
             options.get("--since").copied(),
             options.get("--routes").copied(),
+            difference::Engine::select(options.get("--engine").copied())?,
         )?)
     } else {
         None

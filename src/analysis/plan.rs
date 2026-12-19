@@ -51,7 +51,7 @@ fn load<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
     serde_json::from_slice(&data).map_err(|e| format!("{path}: {e}"))
 }
 
-fn changes(s: &Inventory, old: Inventory) -> Result<Changes, String> {
+fn changes(s: &Inventory, old: Inventory, engine: difference::Engine) -> Result<Changes, String> {
     if old.schema != SCHEMA
         || old.package != s.package
         || old.target != s.target
@@ -61,14 +61,24 @@ fn changes(s: &Inventory, old: Inventory) -> Result<Changes, String> {
         return Err("incompatible snapshot: compare the same package, target and schema".into());
     }
     let all: Set = old.units.keys().chain(s.units.keys()).cloned().collect();
-    let changed: Set = all
-        .iter()
-        .filter(|k| match (old.units.get(*k), s.units.get(*k)) {
-            (Some(a), Some(b)) => a.digest != b.digest || a.dependencies != b.dependencies,
-            _ => true,
-        })
-        .cloned()
-        .collect();
+    let mut changed = Set::new();
+    let mut shared = Vec::new();
+    let mut pairs = Vec::new();
+    for key in &all {
+        if let (Some(a), Some(b)) = (old.units.get(key), s.units.get(key)) {
+            shared.push(key);
+            pairs.push((a.digest.as_str(), b.digest.as_str()));
+            if a.dependencies == b.dependencies {
+                continue;
+            }
+        }
+        changed.insert(key.clone());
+    }
+    for (key, differs) in shared.into_iter().zip(engine.compare(&pairs)?) {
+        if differs {
+            changed.insert(key.clone());
+        }
+    }
     let widen = if old.feature_id != s.feature_id {
         Some("feature set changed")
     } else if old.configuration != s.configuration {
@@ -216,8 +226,11 @@ pub(super) fn build(
     s: &Inventory,
     since: Option<&str>,
     routes: Option<&str>,
+    engine: difference::Engine,
 ) -> Result<Plan, String> {
-    let invalidation = since.map(|path| changes(s, load(path)?)).transpose()?;
+    let invalidation = since
+        .map(|path| changes(s, load(path)?, engine))
+        .transpose()?;
     let routes = routes.map(load::<Routes>).transpose()?;
     if let Some(r) = &routes
         && (r.revision != s.revision
