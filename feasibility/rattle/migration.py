@@ -67,18 +67,23 @@ def workspace(args):
             home.mkdir()
         require(home.is_dir() and not home.is_symlink(), 'missing or linked unit')
         require(all(not p.is_symlink() and p.name in {'review', 'candidate', 'reviewed.json',
-                    'runs', 'latest.json', 'retired'} for p in home.iterdir()), 'unexpected or linked unit entry')
+                    'runs', 'latest.json', 'retired', 'proposals'} for p in home.iterdir()), 'unexpected or linked unit entry')
         yield home
     finally:
         os.close(fd)
 
 
-def inputs(args, home):
+def acknowledged(args, home):
     review = review_files(args.cli, args.unit)
     require(read_tree(home / 'review') == review, 'stale review, baseline or lemma')
     token = identity(review)
     require(json.loads(regular(home / 'reviewed.json')) == dict(unit=args.unit, review=token),
             'missing or changed review acknowledgement')
+    return token, review
+
+
+def inputs(args, home):
+    token, _ = acknowledged(args, home)
     files = read_tree(home / 'candidate')
     validate_patch(args.unit, files)
     return token, files
@@ -120,9 +125,10 @@ def expired(*_):
     raise BudgetExceeded('total proof budget exhausted')
 
 
-def run(args, home):
+def run(args, home, *, external=None):
     token, files = inputs(args, home)
-    require(not (home.parent / 'external').exists() and not (home.parent / 'external').is_symlink(),
+    external = external or home.parent / 'external'
+    require(not os.path.lexists(external),
             'reserved external directory is not empty, move it aside before resuming')
     for key in ('runs', 'retired'):
         (home / key).mkdir(exist_ok=True)
@@ -144,7 +150,7 @@ def run(args, home):
     signal.alarm(args.seconds)
     try:
         result['revision'] = revision()
-        prove(args, home, folder, files, result, start + args.seconds, previous)
+        prove(args, home, folder, files, result, start + args.seconds, previous, external)
         require((token, files) == inputs(args, home), 'submitted files changed during proof')
         if result['status'] == 'pass':
             require(revision() == result['revision'] and

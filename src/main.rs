@@ -17,6 +17,9 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   audit DIRECTORY [--symbol TARGET::FUNCTION] [--tree PATH --work PATH] [--json]
   strengthen DIRECTORY [--max-input BYTE] [--tree PATH --work PATH] [--json]
   repair DIRECTORY [--tree PATH --work PATH] [--json]
+  assist --work PATH --unit PORT [--run ID] [--patch FILE | --send --exec /path/to/program ARGS...]
+  recheck --work PATH --unit PORT --run ID --accept DIGEST --private PATH --tree PATH
+  mcp --work PATH --unit PORT --run ID [--allow-propose] [--private PATH]
   specify --work PATH --unit PORT [--json]
   port --work PATH --unit PORT --review SHA256 [--example] [--json]
   prove --candidate --work PATH --unit PORT --tree PATH [--repair] [--attempts 1..3] [--seconds 1..7200] [--json]
@@ -143,17 +146,23 @@ fn main() -> ExitCode {
         eprintln!("cannot launch native workflow: {err}");
         return ExitCode::FAILURE;
     }
-    if matches!(args.first().map(String::as_str), Some("specify" | "port"))
-        || (matches!(args.first().map(String::as_str), Some("prove" | "report"))
-            && args.iter().any(|arg| arg == "--candidate"))
+    if matches!(
+        args.first().map(String::as_str),
+        Some("specify" | "port" | "assist" | "recheck" | "mcp")
+    ) || (matches!(args.first().map(String::as_str), Some("prove" | "report"))
+        && args.iter().any(|arg| arg == "--candidate"))
     {
         let err = match env::current_exe() {
             Ok(cli) => Command::new("python3")
                 .arg("-B")
-                .arg(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/feasibility/rattle/migration.py"
-                ))
+                .arg(
+                    Path::new(env!("CARGO_MANIFEST_DIR"))
+                        .join("feasibility/rattle")
+                        .join(match args[0].as_str() {
+                            "assist" | "recheck" | "mcp" => "assistance.py",
+                            _ => "migration.py",
+                        }),
+                )
                 .arg(cli)
                 .args(args)
                 .exec(),

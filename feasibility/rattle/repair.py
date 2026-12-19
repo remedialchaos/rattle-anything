@@ -102,7 +102,7 @@ def propose(unit, original, files, goals, folder, attempt):
     return proposal
 
 
-def prove(args, home, folder, files, result, deadline, prior):
+def prove(args, home, folder, files, result, deadline, prior, root):
     tree = check_tree(args.tree)
     unit = args.unit
     original = files
@@ -114,7 +114,6 @@ def prove(args, home, folder, files, result, deadline, prior):
     result['category'] = 'reference'
     result['record'] = replay.record(unit, folder)
     result['category'] = 'tool'
-    root = home.parent / 'external'
     previous = None
     if prior and all(prior.get(k) == result[k] for k in
                      ('submitted', 'review', 'revision', 'compiler_sha256')) and prior.get('goals'):
