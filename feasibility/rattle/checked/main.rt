@@ -1,0 +1,22 @@
+#[total]
+fn checked_percent(x: u8) -> Result<u8, u8>
+    ensures accepted { x ≤ specs.limit → result ≡ Ok x }
+    ensures rejected { specs.limit < x → result ≡ Err x }
+{
+    if x <= 100 { Ok(x) } else { Err(x) }
+}
+
+#[unconfined]
+fn main() {
+    let mut x: u8 = 0;
+    loop {
+        match checked_percent(x) {
+            Ok(v) => println!("{},Ok({})", x, v),
+            Err(v) => println!("{},Err({})", x, v),
+        }
+        if x == 255 {
+            break;
+        }
+        x += 1;
+    }
+}

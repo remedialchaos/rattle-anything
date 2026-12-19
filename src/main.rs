@@ -13,6 +13,11 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   analyze PACKAGE [--features A,B] [--json]
   plan PACKAGE [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
   harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
+  specify --work PATH --unit PORT [--json]
+  port --work PATH --unit PORT --review SHA256 [--example] [--json]
+  prove --candidate --work PATH --unit PORT --tree PATH [--repair] [--attempts 1..3] [--seconds 1..7200] [--json]
+  report --candidate --work PATH --unit PORT [--json]
+PORT: clamp_percent, checked_percent or count_nonzero
   doctor [--tree PATH] [--json]
   demo|prove|verify --tree PATH --work PATH --unit NAME [--json] [--controls]
   record --work PATH --unit NAME [--json]
@@ -118,6 +123,25 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         };
+    }
+    if matches!(args.first().map(String::as_str), Some("specify" | "port"))
+        || (matches!(args.first().map(String::as_str), Some("prove" | "report"))
+            && args.iter().any(|arg| arg == "--candidate"))
+    {
+        let err = match env::current_exe() {
+            Ok(cli) => Command::new("python3")
+                .arg("-B")
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/feasibility/rattle/migration.py"
+                ))
+                .arg(cli)
+                .args(args)
+                .exec(),
+            Err(error) => error,
+        };
+        eprintln!("cannot launch migration workflow: {err}");
+        return ExitCode::FAILURE;
     }
     match Args::parse(args.into_iter()) {
         Err(e) => {
