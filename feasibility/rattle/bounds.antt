@@ -1,0 +1,9 @@
+-- Shared byte models. Compiled together with percent.antt.
+abbrev pub limit : ℕ
+limit = 100
+
+pub within : (n : ℕ) → percent n ≤ limit
+within n = omega
+
+pub monotone : (m n : ℕ) → m ≤ n → percent m ≤ percent n
+monotone m n h = omega

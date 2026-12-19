@@ -15,6 +15,8 @@ from corpus import BOUNDARY, PUBLIC, batch
 def _source(unit):
     if unit == 'clamp_percent':
         return (ROOT / 'reference.rs').read_bytes()
+    if unit == 'checked_percent':
+        return (ROOT / 'rattle/checked/reference.rs').read_bytes()
     if unit != 'count_nonzero':
         raise ValueError(f'unknown unit: {unit}')
     # Keep only the existing function, not the unrelated presence_only driver.
@@ -71,6 +73,9 @@ def _public(unit):
     if unit == 'clamp_percent':
         rows = b''.join(f'{x},{min(x, 100)}\n'.encode() for x in range(256))
         yield 'percent', b'', 0, rows
+    elif unit == 'checked_percent':
+        rows = b''.join(f"{x},{'Err' if x > 100 else 'Ok'}({x})\n".encode() for x in range(256))
+        yield 'checked_percent', b'', 0, rows
     else:
         for i, data in enumerate(BOUNDARY + PUBLIC):
             yield f'public[{i}] length {len(data)}', data, 0, _count(data)
@@ -98,7 +103,7 @@ def _encode(value):
 
 def _summary(recording):
     unit = recording['unit']
-    return dict(unit=unit, public_cases=256 if unit == 'clamp_percent' else len(BOUNDARY + PUBLIC),
+    return dict(unit=unit, public_cases=256 if unit != 'count_nonzero' else len(BOUNDARY + PUBLIC),
                 rejection_cases=int(unit == 'count_nonzero'),
                 source_sha256=recording['source_sha256'],
                 reference_sha256=recording['reference_sha256'],
@@ -120,21 +125,21 @@ def record(unit: str, folder: Path) -> dict:
     if build.returncode:
         raise ValueError(f'reference build failed: {build.stderr.decode(errors="replace")}')
     recording = _recording(unit, source, reference, capture=True)
-    if unit == 'clamp_percent' and recording != _recording(unit, source, reference, capture=True):
+    if unit != 'count_nonzero' and recording != _recording(unit, source, reference, capture=True):
         raise ValueError('unstable byte reference')
     with evidence.open('xb') as stream:
         stream.write(_encode(recording))
     return _summary(recording)
 
 
-def _private(folder, reference):
+def _private(folder, reference, retired=None):
     inputs = batch(token_bytes(32))
     if len(inputs) != 32 or len(set(BOUNDARY + PUBLIC + inputs)) != 118:
         raise ValueError('duplicate or incomplete holdout')
     digest = _hash(b''.join(sha256(data).digest() for data in inputs))
     # Retire even a failed attempt. Never persist raw inputs or the seed.
     try:
-        (folder / f'used-{digest}').touch(exist_ok=False)
+        ((retired or folder) / f'used-{digest}').touch(exist_ok=False)
     except FileExistsError as exc:
         raise ValueError('reused holdout') from exc
     cases = []
@@ -145,7 +150,7 @@ def _private(folder, reference):
     return digest, cases
 
 
-def compare(unit: str, folder: Path, binary: Path, verified_sha256: str) -> dict:
+def compare(unit: str, folder: Path, binary: Path, verified_sha256: str, *, retired=None) -> dict:
     reference = folder.absolute() / 'reference'
     evidence = folder / 'public.json'
     binary = binary.absolute()
@@ -161,7 +166,7 @@ def compare(unit: str, folder: Path, binary: Path, verified_sha256: str) -> dict
         summary = dict(_summary(recording), binary_sha256=frozen, private_cases=0)
         private = []
         if unit == 'count_nonzero':
-            digest, private = _private(folder, reference)
+            digest, private = _private(folder, reference, retired)
             summary.update(private_cases=len(private), private_sha256=digest)
             if _hash(binary.read_bytes()) != frozen:
                 raise ValueError('candidate changed during sampling')
