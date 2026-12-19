@@ -11,6 +11,7 @@ from uuid import uuid4
 from bench import benchmark
 from build import HERE, PIN, check_tree, digest, hashes, identity, inputs, require, save, workspace
 from cases import compare, corpus, replay
+from build_gate import invocation
 from demo import revision
 from exchange import regular
 from switch import Caller
@@ -29,14 +30,19 @@ def receipt(root, stage, run, compiler):
             and result['contract'] == digest(HERE / 'contract.json') and result['inputs'] == hashes(files),
             'stale build')
     action, = result['builds']
-    require(action['stage'] == stage and action['target'] == f'//app/{run}/uniq:uniq'
+    target = f'//app/{run}/uniq:uniq'
+    command = invocation(target)
+    command.insert(1, '--ignore_all_rc_files')
+    command.insert(-1, '--override_module=rattle=$TREE/rattle')
+    require(action['stage'] == stage and action['target'] == target and action['argv'] == command
             and action['candidate'] == identity(files)
             and action['log_sha256'] == sha256(regular(folder / (stage + '.log'))).hexdigest(),
             'stale build action')
     image = folder / 'uniq'
     if stage == 'negative':
         require(result['status'] == 'rejected' and action['exit'] == 1
-                and action['category'] == 'obligation' and action['goals']
+                and action['category'] == 'obligation'
+                and any(goal['name'] == 'returns-clause-letter' for goal in action['goals'])
                 and not os.path.lexists(image), 'missing fold control')
     else:
         require(result['status'] == 'pass' and action['exit'] == 0 and action['theorem_sha256']
@@ -161,7 +167,10 @@ def main():
             raise
         finally:
             save(path, report)
-        print(report['status'], report['route'], len(report['original']), 'cases per pass')
+        for attempt in report['attempts']:
+            print(attempt['name'], len(attempt['candidate_only']), 'candidate-only matches,',
+                  attempt['fallbacks'], 'fallbacks,', len(attempt.get('rollback_cases', [])), 'rollback matches')
+        print(report['status'], ' -> '.join(report['route']))
 
 
 if __name__ == '__main__':
