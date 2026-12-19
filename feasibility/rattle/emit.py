@@ -1,4 +1,4 @@
-"""Materialize two fixed, reviewable pilots, not a general Rust translator."""
+"""Materialize fixed, reviewable pilots, not a general Rust translator."""
 import argparse
 import json
 from pathlib import Path
@@ -9,12 +9,17 @@ PIN = '3237c1496bb7566637d2bacf51c67d8c984d4e56'
 HERE = Path(__file__).resolve().parent
 
 
-def emit(tree: Path, out: Path):
+def check_tree(tree):
     tree = tree.resolve(strict=True)
     def git(*args):
         return subprocess.check_output(['git', '-C', tree, *args], text=True).strip()
-    if git('rev-parse', 'HEAD') != PIN or git('status', '--porcelain', '--untracked-files=no'):
+    if git('rev-parse', '--show-prefix') or git('rev-parse', 'HEAD') != PIN or git('status', '--porcelain', '--untracked-files=all'):
         raise ValueError('expected a clean pinned upstream tree')
+    return tree
+
+
+def emit(tree: Path, out: Path):
+    tree = check_tree(tree)
     out.mkdir(parents=True, exist_ok=False)
     # Copy only the local fixtures. The compiler checkout stays separate.
     lib = tree / 'antt' / 'lib'
@@ -58,7 +63,10 @@ fn main() -> u8
     (percent / 'specs').mkdir()
     shutil.copyfile(HERE / 'main.rt', percent / 'src/main.rt')
     shutil.copyfile(src / 'Lib.antt', percent / 'specs/Lib.antt')
-    print(f'Generated {out} (not verified)')
+    sequence = target / 'sequence'
+    for name in ('BUILD.bazel', 'src/main.rt', 'specs/Lib.antt', 'proofs/Lib.antt', 'proofs/Invariants.antt'):
+        (sequence / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / 'sequence' / name, sequence / name)
 
 
 if __name__ == '__main__':
@@ -67,3 +75,4 @@ if __name__ == '__main__':
     parser.add_argument('out', type=Path)
     args = parser.parse_args()
     emit(args.tree, args.out)
+    print(f'Generated {args.out} (not verified)')

@@ -1,7 +1,7 @@
 """Offline experiment. Never compile a project file or invoke Cargo."""
 from hashlib import sha256
 from pathlib import Path
-from random import Random
+from corpus import BOUNDARY, PUBLIC, batch
 from secrets import token_bytes
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -14,22 +14,6 @@ RUSTC = Path(run(['rustc', '--print', 'sysroot'], text=True, check=True,
                  capture_output=True).stdout.strip()) / 'bin/rustc'
 HEADERS = (b'', b'etag', b'last-modified', b'ETag', b'etag ', b'date', b'\0', 'é'.encode(), b'x'*4098)
 ANSWERS = ['false', 'true', 'true'] + ['false'] * 6
-BOUNDARY = (b'', b'\0', b'\x01', b'\xff', b'\x00\xff', b'\xff\x00') + tuple(
-    (pattern * n)[:n] for n in (4095, 4096, 4097, 4098)
-    for pattern in (b'\0', b'\xff', b'\x00\x01', b'\x01\x00'))
-
-
-def generate(seed, count):
-    rng = Random(seed)
-    return tuple(rng.randbytes(n) for n in rng.sample(range(3, 4095), count))
-
-
-PUBLIC = generate(20261219, 64)
-
-
-def batch(seed):
-    # Additional randomized witness at the repair boundary, not a public duplicate.
-    return generate(seed, 31) + (Random(seed + b'edge').randbytes(4098),)
 
 
 def admit(public, private, seed, retired):

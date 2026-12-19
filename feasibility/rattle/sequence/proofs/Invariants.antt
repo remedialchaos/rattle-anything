@@ -1,0 +1,17 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌+◌, ◌≤◌
+from Rattle.sequence.crate.given use count_nonzero-given
+from Rattle.sequence.specs use nonzeros
+from native.List use length
+from std.Path use ◌≡◌
+
+-- The accumulator accounts for precisely the consumed prefix.
+abbrev pub count_nonzero {𝓁} : count_nonzero-given {𝓁, _}
+count_nonzero = record {
+  loop-bytes = λ now.
+      (now.count + nonzeros now.bytes.now ≡ nonzeros now.args.bytes.now)
+      × (now.count + length now.bytes.now ≤ length now.args.bytes.now);
+  loop-bytes-measure = λ now. length now.bytes;
+}

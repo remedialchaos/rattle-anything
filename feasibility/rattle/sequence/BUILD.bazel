@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "sequence",
+    proved = True,
+    deps = ["@rattle//library/std"],
+)

@@ -1,0 +1,32 @@
+#[total]
+fn count_nonzero(mut bytes: &[u8]) -> usize
+    ensures { result ≡ specs.nonzeros bytes.now }
+{
+    let mut count: usize = 0;
+    while let [first, rest @ ..] = bytes {
+        if *first > 0 {
+            count += 1;
+        }
+        bytes = rest;
+    }
+    count
+}
+
+// Single raw input per invocation. An extra byte detects overlong messages.
+#[unconfined]
+fn main() -> u8 {
+    let mut input = [0u8; 4099];
+    let mut used: usize = 0;
+    loop {
+        if used >= input.len() {
+            return 2;
+        }
+        match std::io::read(0, input.split_at_mut(used).1) {
+            Ok(0) => break,
+            Ok(n) => used += n,
+            Err(_) => return 1,
+        }
+    }
+    println!("{}", count_nonzero(input.split_at(used).0));
+    0
+}

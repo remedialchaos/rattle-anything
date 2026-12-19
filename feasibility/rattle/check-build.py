@@ -1,49 +1,16 @@
 """Run one fixed pilot in a private, trusted workspace. Never consume a failed build."""
 import argparse
-from hashlib import file_digest, sha256
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import tempfile
 
+from build_gate import digest, executable, invocation, require, snapshot
 from emit import emit
 
 TARGETS = {'sentinel': ('//:sentinel', 'sentinel'),
            'percent': ('//percent:percent', 'percent/percent')}
 HERE = Path(__file__).resolve().parent
-
-
-def require(ok, reason):
-    if not ok:
-        raise ValueError(reason)
-
-
-def snapshot(root):
-    result = {}
-    for path in root.rglob('*'):
-        rel = path.relative_to(root).as_posix()
-        if rel in ('bazel-bin', 'bazel-out', 'bazel-external', 'bazel-testlogs', 'MODULE.bazel.lock'):
-            continue
-        require(not path.is_symlink(), 'source link')
-        if path.is_file():
-            result[rel] = path.read_bytes()
-    return result
-
-
-def digest(path):
-    with path.open('rb') as f:
-        return file_digest(f, 'sha256').hexdigest()
-
-
-def executable(status, output, name, compiler):
-    # Bazel can leave a matching pair of old files after a proof fails.
-    require(status == 0, 'failed build')
-    require(digest(output / 'external/rattle+/rattle') == compiler, 'different compiler')
-    exe = output / name
-    require(exe.with_suffix('.theorem').stat().st_size > 0, 'empty theorem')
-    require(not exe.with_suffix('.verdict.axioms').exists(), 'unexpected assumptions')
-    image = exe.read_bytes()
-    require(image and image == exe.with_suffix('.verdict').read_bytes(), 'verdict mismatch')
-    return image
 
 
 def replay(name, image, tmp):
@@ -78,9 +45,7 @@ def probe(tree, root, name, negative, tmp):
     changed = (original.replace('result ≡ x', 'result ≡ 0') if name == 'sentinel' else
                original.replace('if x > 100 { 100 }', 'if x > 99 { 99 }'))
     require(changed != original, 'missing mutation')
-    cmd = ['bazel', '--batch', '--host_jvm_args=-Xmx768m', '--host_jvm_args=-XX:ActiveProcessorCount=2',
-           '--host_jvm_args=-XX:ThreadStackSize=1024', 'build', '--jobs=1', '--loading_phase_threads=2',
-           '--noshow_progress', '--nokeep_going', '--sandbox_default_allow_network=false', label]
+    cmd = invocation(label)
     try:
         if negative:
             source.write_text(changed)

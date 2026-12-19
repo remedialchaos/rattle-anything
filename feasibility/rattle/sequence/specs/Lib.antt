@@ -1,0 +1,8 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+abbrev pub nonzeros : List ℕ → ℕ
+nonzeros [] = 0
+nonzeros (b ∷ tail) = cond (ltb 0 b) 1 0 + nonzeros tail
