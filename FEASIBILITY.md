@@ -1,19 +1,19 @@
-# Feasibility: local source bootstrap and standalone checks pass
+# Feasibility: the first checked Rust-to-Rattle port
 
-**2026-12-19 · [Execution order](ROADMAP.md#first-work-queue) · Rust fixtures `9bc820a`, `8eb8d51` · External fixtures `4489d76`**
+**2026-12-19 · [Execution order](ROADMAP.md#first-work-queue) · Rust fixtures `9bc820a`, `8eb8d51` · External fixtures `4489d76`, `fbdf972`**
 
-The Rust reference matches the policy on every byte. Both AnTT kernels accepted the standalone mathematical specification and the checker rejected a wrong cap. **Neither result verifies the Rattle implementation.** The proof-enabled external build remains the deciding experiment.
+**Proceed to M1.** Rattle checked the total [percentage function](feasibility/rattle/main.rt) against the [mathematical specification](feasibility/rattle/percent.antt). Its executable matched the Rust reference for every byte. Changing the code alone broke the proof. Changing the code and specification together passed the new proof but failed replay at input 100. This is a manually written, fixed pilot, not an automated translator or a proof of Rust equivalence.
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
-| 01: pinned tools | Trial only | Full pinned tree, exact nightly and musl target, Bazel 9.3.1. RAM below upstream guidance. |
-| 02: source bootstrap | Pass | All six stages completed in 8h33m19s. Final two builds byte-identical. Smoke tests in progress. |
+| 01: pinned tools | Pass on this host | Full pinned tree, exact nightly and musl target, Bazel 9.3.1. RAM below upstream guidance. |
+| 02: source bootstrap | Pass | All six stages completed in 8h33m19s. Final two builds byte-identical. `cat` matched exactly and the stack test passed. |
 | Standalone model | Pass | Both kernels, fresh cache twice. Wrong cap and missing proof rejected. |
 | External project configuration | Pass | Both targets analyzed. Omitted target detected. No actions executed. |
-| 03 and 03b: external proof, identity and call routes | Blocked | Require compiler and smoke checks. No verified switch. |
+| 03 and 03b: external proof, identity and call routes | Pass for pilot | True, false and clean true results. Identity substitutions rejected. Rust subprocess tested, direct foreign call excluded. |
 | 04 and 08a: exhaustive Rust replay | Pass | Two runs, 256 ordered rows each. All six negative controls rejected. |
 | Source, integrity and process pilots | Pass in isolation | Real function replay, sequence faults, changed approvals, process errors and state recovery. |
-| Integrated migration | Blocked | No Rattle executable compared. No migration level awarded. |
+| 05 and 06: migration fixtures | Partial | Byte proof, 256/256 replay, negative controls and restoration passed. Sequence proof and general promotion policy remain M1 work. |
 
 ## Reproduce 04 and 08a
 
@@ -105,21 +105,69 @@ The unmodified pinned script exited 0 in **8h33m19s**. Observed peak cgroup memo
 ### What the pinned source already tells us
 
 - The [proof rules](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/bazel/proofs.bzl) expose `proved`, `unproved` module exclusions and `axioms`. The [build rules](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/bazel/rules.bzl) distinguish a full verdict from code-only output. A quiet build does not itself demonstrate per-symbol coverage. Require the [identity controls](ROADMAP.md#one-decision-one-candidate) on the actual artifact.
-- The [guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md) requires `proved = False` when foreign code calls into the program. The [ABI documentation](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/abi/ffi/README.md) describes calling conventions, not a proof for the combined executable. Exclude an in-process Rust caller from verified switching at this pin. Test a separate process first. No process route has passed yet.
+- The [guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md) requires `proved = False` when foreign code calls into the program. The [ABI documentation](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/compiler/backend/abi/ffi/README.md) describes calling conventions, not a proof for the combined executable. Exclude an in-process Rust caller from verified switching at this pin. Test a separate process first. The process results below are limited to the tested protocol.
 - The [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) makes machine, kernel behavior, build and cache assumptions. A CPU feature check or kernel version alone cannot discharge them. Use trusted inputs in an isolated workspace and record the assumptions.
 
 ## Smoke and external checks
 
-Before running a candidate, require successful bootstrap, then run the following smoke checks within the [M0 limits](ROADMAP.md#m0-establish-the-real-toolchain):
+The smoke and external experiments took about 79 minutes in total, including the failed first launch and diagnostic work. Only run in a trusted private environment. Do not use a prebuilt compiler or a proof-skipped build to reproduce these results.
 
 ```bash
-cd "$tree/rattle"
-diff --recursive --brief build/stage4 build/stage5
-sha256sum build/rattle
-printf 'hello\n' > "$work/expected"
-timeout 45m bazel run //tests/programs/cat < "$work/expected" > "$work/actual"
-cmp "$work/expected" "$work/actual"
-timeout 45m bazel test //tests/runner/stack:stack_test
+set -euo pipefail
+(cd "$tree/rattle"
+ diff --recursive --brief build/stage4 build/stage5
+ sha256sum build/{stage4/rattle,stage5/rattle,rattle}
+ printf 'hello\n' > "$work/expected"
+ bz=(bazel --batch --host_jvm_args=-Xmx768m --host_jvm_args=-XX:ActiveProcessorCount=2)
+ flags=(--jobs=1 --loading_phase_threads=2 --nokeep_going)
+ timeout 45m "${bz[@]}" run "${flags[@]}" //tests/programs/cat < "$work/expected" > "$work/actual"
+ cmp "$work/expected" "$work/actual"
+ timeout 45m "${bz[@]}" test "${flags[@]}" //tests/runner/stack:stack_test)
 ```
 
-Stop on any failure. Generate a new external workspace. Require a true sentinel claim, a rejected false claim on the same symbol and a fresh successful full build. Only then probe symbol coverage, identity and process behavior. The standalone model, planned actions and Rust simulations do not replace any of those gates.
+The initial upstream run failed **before verification** with Bazel exit 33, thread creation `EAGAIN`. A private task limit of 240 was too small. Raising it to 768 allowed a measured 347 tasks. The large core proof paged heavily with the bootstrap settings. For proof runs the private memory high/max changed to 6.5/7 GiB, still with 3.5 GiB swap and one Bazel build job. No host parameters changed. Bazel's job count does not limit all internal proof threads.
+
+The successful `cat` run took 1,932.86 s including cold library checks. It returned precisely six expected bytes. The stack test passed in 0.1 s, 62.33 s including build. Both upstream and external Bazel compiler artifacts matched the bootstrap digest. Keep `build/rattle` and the dedicated caches private. The complete working area including three pilot workspaces, caches and tools used about 31 GiB.
+
+### Fresh, broken, restored
+
+Run [the pilot checker](feasibility/rattle/check-build.py) from the repo root. Use absolute, new output paths. The checker expects Bazel's default convenience links and layout at this pin. `--negative` changes **only** a disposable generated input, asks for an actual proof failure and restores the source. A negative probe exits successfully only for the expected rejection. Rebuild before any further use.
+
+```bash
+run=feasibility/rattle/check-build.py
+python3 -B feasibility/rattle/emit.py "$tree" "$work/first"
+python3 -B "$run" "$tree" "$work/first" sentinel
+python3 -B "$run" "$tree" "$work/first" sentinel --negative
+python3 -B feasibility/rattle/emit.py "$tree" "$work/fresh"
+python3 -B "$run" "$tree" "$work/fresh" sentinel
+python3 -B "$run" "$tree" "$work/fresh" percent
+python3 -B "$run" "$tree" "$work/fresh" percent --negative
+python3 -B "$run" "$tree" "$work/fresh" percent
+```
+
+- `//:sentinel`: the total entry point calls `echo(0)` directly. The first build took 742.50 s. The program exited 0 with no output. Requiring `echo(x)` to return zero instead of `x` failed its return goal at `x = 1` in 21.35 s, even though the program calls it only at zero. An independent generated workspace with a new Bazel output base took 802.25 s, peak process RSS 6,194,428 KiB, and restored the exact executable and behavior. Downloaded dependencies were not purged.
+- `//percent:percent`: the full target took 729.72 s after the sentinel. The default tactic sufficed for the total byte function. Its `#[unconfined]` output driver is outside the function's totality claim. A warm successful check took 36.44 s. A code-only cap of 99 failed `clamp_percent`'s return goal at 100. The repaired target took 35.45 s and matched the original executable. The [comparator](feasibility/compare.rs) reported 256/256 matches and the same 1,828-byte digest as the Rust baseline, before and after repair.
+- In a separate controlled model-drift exercise, replacing **all** 100s with 99s in the generated `percent/specs/Lib.antt` alone broke the proof at 101 without changing the inline clause. Changing the branch and returned cap to 99 as well made a new full proof succeed. The changed inputs were not eligible for the baseline. A separate diagnostic run of this proof-enabled variant yielded `input 100, expected 100, got 99` against the original Rust reference. Restoring the approved inputs, rebuilding and replaying passed again. The normal checker refuses source drift before invoking Bazel.
+
+| Approved artifact | SHA-256 of executable and matching `.verdict` |
+| --- | --- |
+| `sentinel` | `7c61df75a3b7bf5a22815401fd127740a00aa0aecee17fbeee96dcbacc55d14c` |
+| `percent/percent` | `7a9f294ddea00e56add7acd2a28ab590063e079b4c3e89ee1ccc00f6f6e72eed` |
+
+**Stale-output finding:** after the false `echo` proof failed, Bazel left the old executable **and its matching verdict** in place. Their equality did not prove the new build passed. The runner requires the current invocation to succeed, checks the emitted project, compiler identity, theorem and verdict, then copies the checked bytes into private scratch for replay. Removing the status guard exposed the stale pair and missing theorem. A redirected call to a twin and an omitted symbol failed the fixed-input comparison. Swapping in the upstream `cat` binary, also silent with empty input and status 0, failed verdict identity. These run in a trusted, single-writer workspace. They do not defend against a compromised build tool or concurrent writers.
+
+The proof evidence is specific to these direct calls and negative controls, not a general symbol inventory. Both targets request `proved = True`, no foreign objects and no added axioms. The pinned rule emits a `.verdict.axioms` list only when applicable. Neither target requested one. Its absence is not a universal axiom audit. Sliced dependencies check the parts used in the verdict, not every library module. Do not assign a production migration level on these facts alone.
+
+### Rust caller boundary
+
+After the successful upstream smoke, use an empty private directory for the [caller](feasibility/rattle/caller.rs). The test uses Linux `/dev/full`. A new run needs a new working directory.
+
+```bash
+rustc --edition=2024 -Dwarnings feasibility/rattle/caller.rs -o "$work/caller"
+mkdir "$work/caller-run"
+(cd "$work/caller-run" && timeout 10s "$work/caller" "$tree/rattle/bazel-bin/tests/programs/cat")
+```
+
+The observed run also mounted the build tree read-only and isolated the network. Seven binary file-descriptor replays of lengths 0, 1, 255, 4095, 4096, 4097 and 8193 returned identical bytes with empty stderr. An extra argument was ignored, not parsed. A write to a full device returned 1. A pipe handshake with stdin left open permitted cancellation and reaping after 100 ms. Median elapsed time across the seven sizes was 489 µs including startup, not a performance comparison. This qualifies only an experimental byte-stream subprocess. Named-file semantics, application rollback and a verified direct ABI remain unqualified.
+
+**Test delta:** added a Rust process probe and a full-build checker for two targets, none removed. Identity, output and failure-status mutations failed as expected. The process probe ran in 0.148 s without compilation. The proof layer had no prior suite. The warm percentage pass, rejection and repair together took 115.2 s, separate from the Rust-only timings above. The next task is the sequence fixture with independent invariant and termination failures, not a production switch.

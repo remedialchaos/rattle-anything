@@ -1,8 +1,8 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · Feasibility in progress · No verified port yet**
+**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · M1 not complete**
 
-The first useful result is a reviewable port of one Rust function. A developer should be able to reproduce its behavior comparison, inspect its contract, rerun the actual proof checker, and see a wrong implementation rejected. Build that path before a general translator, plugin system or agent integration.
+The [byte pilot](FEASIBILITY.md#smoke-and-external-checks) demonstrates the basic path. Next, repeat it for the companion loop and package the evidence in a CLI. A developer should be able to reproduce its behavior comparison, inspect its contract, rerun the actual proof checker, and see a wrong implementation rejected. Build that path before a general translator, plugin system or agent integration.
 
 [First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
