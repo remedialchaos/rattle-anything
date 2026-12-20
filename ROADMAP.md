@@ -1,6 +1,6 @@
 # Rattle Anything execution roadmap
 
-**Revised 2026-12-19 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance) · [M4 native projects passed locally](M4.md#local-acceptance) · [M5 assistance passed locally](M5.md#local-acceptance) · [M6 process rehearsal passed locally](M6.md#local-acceptance) · [M7 Python boundary passed locally](M7.md#local-acceptance) · [M8 partial self-migration passed locally](M8.md#local-acceptance) · [M9 research candidate](M9.md) · [M10–M12 verified & CLI 0.1.0 cutover](#production-qualification-proposal)**
+**Revised 2026-12-20 · [M0 pilot passed](FEASIBILITY.md) · [M1 local tutorial passed](M1.md#measured-result) · [M2 static analysis passed](M2.md#acceptance-results) · [M3 local repair passed](M3.md#local-acceptance) · [M4 native projects passed locally](M4.md#local-acceptance) · [M5 assistance passed locally](M5.md#local-acceptance) · [M6 process rehearsal passed locally](M6.md#local-acceptance) · [M7 Python boundary passed locally](M7.md#local-acceptance) · [M8 partial self-migration passed locally](M8.md#local-acceptance) · [M9 research candidate](M9.md) · [M10–M12 verified & CLI 0.1.0 cutover](#production-qualification-proposal) · [M14 general scaffolding passed locally](#m14-general-rust-to-rattle-scaffolding)**
 
 The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. The [M5 workflow](M5.md) accepts proposals from a person, agent or local MCP client and independently checks the frozen edit. The [M6 rehearsal](M6.md) switches a private process caller twice and checks rollback against candidate-written state. The [M7 adapter kit](M7.md) demonstrates a pinned CPython function through the same proof engine. The [M8 research build](M8.md) compares snapshot digests in Rattle and retains explicit Rust rollback. The [M9 source candidate](M9.md) packages those workflows with versioned interfaces and a read-only M8 importer. Independently protected approvals and production switching remain open.
 
@@ -443,7 +443,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 
 | Milestone | Focus | Status |
 | --- | --- | --- |
-| [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Planned |
+| [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Passed locally (2026-12-20) |
 | [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Planned |
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Planned |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Planned |
@@ -459,6 +459,10 @@ Start with M10's forgery test: change an observation, recompute every local dige
 3. Generate a matching Rust differential reference harness and plug the scaffold directly into `assist`, `mcp`, and `recheck` so a human or any M5-qualified agent can fill in the body and invariants without hand-authoring boilerplate.
 
 **Pass:** two distinct real `Supported` functions from external Rust repositories scaffold, compile, prove, fail an injected negative mutation, and pass differential replay through `assist`/`recheck` with zero hand-written Bazel or driver glue.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` with zero hand-written Bazel or driver glue, protected `<crate>_refute` specification refutation proofs, `src/unit.rt` module isolation, operator-pinned `--review <SHA256>`, and binary `rattle-anything/cases-v2` wire replay (`catalog_version` bumped to `2`; see [frozen M8 record](M8.md)):
+1. `pi-rs-schema::value::k_in_range` (`--standalone-copy`, `assist --patch`): mutation `21→20` rejected at `returns-clause-in_bounds` (`refute: pass`, `proof: fail`); clean body passed (`b4f7ca68…`, 257 public + 32 retired holdouts + 4 negative probes, `refute/proof/replay: pass`, `promotion: blocked`).
+2. `cff-parser::calc_subroutine_bias` (`0.2.0`, exported primary Cargo snapshot, stdio `mcp`): mutation `1240→1239` rejected at `returns-clause-low` (`refute: pass`, `proof: fail`); clean body passed (`468c4010…`, 154 public + 32 retired holdouts + 4 negative probes, `refute/proof/replay: pass`, `promotion: blocked`).
 
 ### M15. Opt-in type-resolved Rust analysis
 
