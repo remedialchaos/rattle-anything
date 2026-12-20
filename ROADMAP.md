@@ -310,7 +310,7 @@ Implement one language at a time within a wave. A source adapter must describe d
 
 **Pass:** a non-Rust source produces a checked Rattle function through the same policy engine. Its deliberately wrong port fails for a language-specific reason. The published matrix distinguishes planned, experimental, qualified and unsupported cells.
 
-**Local result:** [Capability matrix](M7.md#capability-matrix) and [reproduction](M7.md#local-acceptance). The Rattle predicate for CPython `calendar.isleap` passed, with 512 matching answers and 11 malformed requests rejected. The proof rejected a false century rule. Replay caught an independently proved port that narrowed Python integers to 32 bits. No general Python module or application support is implied.
+**Local result:** [Capability matrix](M7.md#capability-matrix) and [reproduction](M7.md#local-acceptance). Both the CPython `calendar.isleap` adapter and the Node.js `v26.7.0` `BigInt` `js_leap.isLeap` (`js-leap`) adapter passed through the same proof engine with zero changes to proof acceptance rules (512/512 matching answers and 11/11 malformed rejections each). Proofs rejected the false century rule, and replay caught independently proved narrowing mutants (32-bit for Python at `2^64 + 100`, 53-bit IEEE-754 safe-integer wrap for JavaScript at `2^53 + 100`). No general Python/JavaScript module or application support is implied.
 
 ### M8. Migrate Rattle Anything itself
 
