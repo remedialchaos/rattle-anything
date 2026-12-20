@@ -447,7 +447,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Passed locally (2026-12-20) |
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Passed locally (2026-12-20) |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Passed locally (2026-12-20) |
-| [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Planned |
+| [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Passed locally |
 | [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Planned |
 
 ### M14. General Rust-to-Rattle scaffolding
@@ -524,6 +524,23 @@ Start with M10's forgery test: change an observation, recompute every local dige
 2. Wire `prove --repair` to emit structured open-goal packets through `assist`/`mcp`, enforce attempt/time budgets, and reject contract weakening, axiom additions, or proof skipping automatically.
 
 **Pass:** an intentionally broken invariant on a non-tutorial unit is diagnosed as a structured goal packet, repaired through `assist`/`mcp` within the attempt budget without touching the contract, and verified by a clean full rebuild.
+
+**Local acceptance (2026-12-20, pinned Rattle `3237c149`):** The five
+[digest-pinned modules](feasibility/rattle/proof_lib/README.md) and unchanged
+`pi_schema_range` proved without axiom sidecars. Each consumer failed on its
+missing export and on a named return obligation for its near miss. The composed
+byte and slice predicates proved `digits::all_ascii_digits`. A constant suffix
+measure opened `loop-bytes-smaller`. Both [two-root MCP recheck](M5.md) and
+[executable repair](M3.md) recovered in two probes, changing only the invariant.
+Each clean final verdict matched the replayed binary on 140 public cases,
+32 freshly retired holdouts and seven negative probes. A forbidden edit stopped
+after one probe, repeated goals after two and an A/B/A cycle after three.
+The M3 one-probe budget and resume also passed. Promotion remains blocked.
+
+Run `python3 -B tests/check-repair.py CLI` for offline checks. Add
+`--tree TREE --work WORK` for native controls. Use a private workspace with no
+existing digits unit, a config-free `TMPDIR` for the reference snapshot, and the
+pinned Rust and Bazel tools. The suite retains the direct proof journal in WORK.
 
 ### M19. CI, `doctor` worker checks, and installer
 
