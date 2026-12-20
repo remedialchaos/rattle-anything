@@ -257,6 +257,15 @@ pub fn parse_and_validate_spec_region(
     spec_text: &str,
     sig: &UnitSig,
 ) -> Result<Vec<(String, String)>, String> {
+    parse_and_validate_spec_region_ex(spec_text, sig, false)
+}
+
+/// Parse `ensures` clauses with optional enforcement of explicit, unique clause names (M17).
+pub fn parse_and_validate_spec_region_ex(
+    spec_text: &str,
+    sig: &UnitSig,
+    require_explicit_unique_names: bool,
+) -> Result<Vec<(String, String)>, String> {
     if spec_text.contains("TODO") || spec_text.contains("todo_replace_spec") {
         return Err("draft spec still contains TODO or todo_replace_spec placeholder".into());
     }
@@ -270,6 +279,7 @@ pub fn parse_and_validate_spec_region(
     let chars: Vec<char> = cleaned.chars().collect();
     let mut i = 0;
     let mut clauses = Vec::new();
+    let mut seen_names = std::collections::BTreeSet::new();
     let mut idx = 0usize;
 
     let skip_ws = |pos: &mut usize| {
@@ -300,7 +310,7 @@ pub fn parse_and_validate_spec_region(
             ));
         }
         skip_ws(&mut i);
-        // Optional clause name before `{`
+        // Optional (or required for M17) clause name before `{`
         let clause_name = if i < chars.len() && chars[i] != '{' {
             let n_start = i;
             while i < chars.len() && (chars[i].is_ascii_alphanumeric() || chars[i] == '_') {
@@ -313,8 +323,17 @@ pub fn parse_and_validate_spec_region(
             skip_ws(&mut i);
             n
         } else {
+            if require_explicit_unique_names {
+                return Err(
+                    "each `ensures` clause must have an explicit unique name (`ensures <name> { ... }`)"
+                        .into(),
+                );
+            }
             format!("clause_{idx}")
         };
+        if require_explicit_unique_names && !seen_names.insert(clause_name.clone()) {
+            return Err(format!("duplicate `ensures` clause name `{clause_name}`"));
+        }
         if i >= chars.len() || chars[i] != '{' {
             return Err(format!("expected `{{` after `ensures {clause_name}`"));
         }
@@ -441,4 +460,251 @@ pub fn validate_freeze(
         ));
     }
     Ok((clauses, contract))
+}
+
+const MAX_ADAPTER_WITNESSES: usize = 16;
+const MAX_ADAPTER_WITNESS_EXPANDED_BYTES: usize = 16_384;
+
+/// Reject JSON containing any duplicate object keys anywhere in the document.
+pub fn check_no_duplicate_json_keys(raw: &str) -> Result<(), String> {
+    struct NoDupValue;
+    impl<'de> serde::Deserialize<'de> for NoDupValue {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct V;
+            impl<'de> serde::de::Visitor<'de> for V {
+                type Value = NoDupValue;
+                fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.write_str("valid JSON without duplicate keys")
+                }
+                fn visit_bool<E>(self, _: bool) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_i64<E>(self, _: i64) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_u64<E>(self, _: u64) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_f64<E>(self, _: f64) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_str<E>(self, _: &str) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_none<E>(self) -> Result<Self::Value, E> {
+                    Ok(NoDupValue)
+                }
+                fn visit_some<D: serde::Deserializer<'de>>(
+                    self,
+                    d: D,
+                ) -> Result<Self::Value, D::Error> {
+                    NoDupValue::deserialize(d)
+                }
+                fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                    self,
+                    mut seq: A,
+                ) -> Result<Self::Value, A::Error> {
+                    while seq.next_element::<NoDupValue>()?.is_some() {}
+                    Ok(NoDupValue)
+                }
+                fn visit_map<A: serde::de::MapAccess<'de>>(
+                    self,
+                    mut map: A,
+                ) -> Result<Self::Value, A::Error> {
+                    let mut keys = std::collections::BTreeSet::new();
+                    while let Some(k) = map.next_key::<String>()? {
+                        if !keys.insert(k.clone()) {
+                            return Err(serde::de::Error::custom(format!(
+                                "duplicate JSON key `{k}`"
+                            )));
+                        }
+                        let _ = map.next_value::<NoDupValue>()?;
+                    }
+                    Ok(NoDupValue)
+                }
+            }
+            deserializer.deserialize_any(V)
+        }
+    }
+    serde_json::from_str::<NoDupValue>(raw)
+        .map(|_| ())
+        .map_err(|e| format!("invalid JSON: {e}"))
+}
+
+fn split_spec_and_impl_regions<'a>(
+    text: &'a str,
+    label: &str,
+) -> Result<(&'a str, &'a str, &'a str, &'a str, &'a str), String> {
+    if text.len() > MAX_EDIT_BYTES {
+        return Err(format!("{label} exceeds 64 KiB"));
+    }
+    let (before_spec, spec, after_spec) = split_exact_region(text, BEGIN_SPEC, END_SPEC, label)?;
+    let (between, impl_body, after_impl) =
+        split_exact_region(after_spec, BEGIN_IMPL, END_IMPL, label)?;
+    Ok((before_spec, spec, between, impl_body, after_impl))
+}
+
+fn witness_expanded_bytes(sig: &UnitSig, encoded_input: &[u8]) -> usize {
+    let fixed_non_byte_len: usize = if sig.params.is_empty() {
+        1
+    } else {
+        sig.params
+            .iter()
+            .map(|p| match p.ty {
+                crate::scaffold::types::ArgTy::Scalar { ty } => ty.wire_width(),
+                crate::scaffold::types::ArgTy::ByteArray { .. } => 0,
+                crate::scaffold::types::ArgTy::ByteSlice => 4,
+            })
+            .sum()
+    };
+    encoded_input.len().saturating_sub(fixed_non_byte_len)
+}
+
+/// Validate an M17 adapter candidate `src/unit.rt` + `contract.json` against the regenerated
+/// scaffold template, enforcing explicit unique named `ensures` clauses and strict witness bounds.
+pub fn validate_adapter_freeze(
+    generated_unit_rt: &str,
+    candidate_unit_rt: &str,
+    contract_raw: &str,
+    unit_key: &str,
+    sig: &UnitSig,
+    max_slice_len: usize,
+) -> Result<(Vec<(String, String)>, ContractDoc), String> {
+    check_no_duplicate_json_keys(contract_raw)?;
+    let (g_pre, _, g_mid, _, g_post) =
+        split_spec_and_impl_regions(generated_unit_rt, "generated unit.rt")?;
+    let (c_pre, c_spec, c_mid, c_impl, c_post) =
+        split_spec_and_impl_regions(candidate_unit_rt, "candidate unit.rt")?;
+    if g_pre != c_pre || g_mid != c_mid || g_post != c_post {
+        return Err(
+            "candidate unit.rt modified immutable signature, headers, or markers outside spec/implementation regions"
+                .into(),
+        );
+    }
+    let clauses = parse_and_validate_spec_region_ex(c_spec, sig, true)?;
+    validate_impl_body(c_impl)?;
+
+    let contract: ContractDoc =
+        serde_json::from_str(contract_raw).map_err(|e| format!("invalid contract.json: {e}"))?;
+    if contract.version != 2 {
+        return Err(format!(
+            "expected contract.json version 2, got {}",
+            contract.version
+        ));
+    }
+    if contract.unit_key != unit_key {
+        return Err(format!(
+            "contract.json unit_key `{}` does not match `{unit_key}`",
+            contract.unit_key
+        ));
+    }
+    if contract.signature != *sig {
+        return Err("contract.json signature does not match analyzed signature".into());
+    }
+    if contract.max_slice_len != max_slice_len {
+        return Err("contract.json max_slice_len does not match --max-slice-len".into());
+    }
+    if contract.clauses.is_empty() {
+        return Err("contract.json must have at least one clause".into());
+    }
+    let mut total_witnesses = 0usize;
+    let mut expanded_bytes = 0usize;
+    let mut seen_inputs = std::collections::BTreeSet::new();
+    let mut seen_refutations = std::collections::BTreeSet::new();
+    for clause in &contract.clauses {
+        for (name, field) in [
+            ("domain", &clause.domain),
+            ("failure", &clause.failure),
+            ("postcondition", &clause.postcondition),
+        ] {
+            if field.trim().is_empty() || field.contains("TODO") {
+                return Err(format!(
+                    "contract.json clause `{name}` is empty or contains TODO"
+                ));
+            }
+        }
+        for witness in &clause.examples {
+            let inp = encode_witness_input(sig, &witness.input, max_slice_len)?;
+            let expanded_len = witness_expanded_bytes(sig, &inp);
+            let exp = encode_witness_ret(sig.ret, &witness.expected)?;
+            let refut = encode_witness_ret(sig.ret, &witness.refutation)?;
+            if exp == refut {
+                return Err(
+                    "contract.json witness expected and refutation values are identical".into(),
+                );
+            }
+            if sig.params.is_empty() {
+                if !seen_refutations.insert(refut) {
+                    return Err("duplicate zero-arity witness refutation in contract.json".into());
+                }
+            } else if !seen_inputs.insert(inp) {
+                return Err("duplicate witness input in contract.json".into());
+            }
+            expanded_bytes = expanded_bytes.saturating_add(expanded_len);
+            if expanded_bytes > MAX_ADAPTER_WITNESS_EXPANDED_BYTES {
+                return Err(format!(
+                    "contract.json expanded witness byte length exceeds {MAX_ADAPTER_WITNESS_EXPANDED_BYTES} B"
+                ));
+            }
+            total_witnesses += 1;
+            if total_witnesses > MAX_ADAPTER_WITNESSES {
+                return Err(format!(
+                    "contract.json has more than {MAX_ADAPTER_WITNESSES} witnesses"
+                ));
+            }
+        }
+    }
+    let min_witnesses = if sig.params.is_empty() { 1 } else { 2 };
+    if total_witnesses < min_witnesses {
+        return Err(format!(
+            "contract.json requires at least {min_witnesses} distinct witness(es) with refutations (found {total_witnesses})"
+        ));
+    }
+    Ok((clauses, contract))
+}
+
+/// Validate a `--false-contract` (`impl_only = true`) or `--wrong-port` (`impl_only = false`)
+/// control file against the regenerated template and frozen candidate `src/unit.rt`.
+pub fn validate_adapter_control(
+    generated_unit_rt: &str,
+    candidate_unit_rt: &str,
+    control_unit_rt: &str,
+    sig: &UnitSig,
+    impl_only: bool,
+) -> Result<(), String> {
+    let (g_pre, _, g_mid, _, g_post) =
+        split_spec_and_impl_regions(generated_unit_rt, "generated unit.rt")?;
+    let (c_pre, c_spec, c_mid, c_impl, c_post) =
+        split_spec_and_impl_regions(candidate_unit_rt, "candidate unit.rt")?;
+    let (k_pre, k_spec, k_mid, k_impl, k_post) =
+        split_spec_and_impl_regions(control_unit_rt, "control unit.rt")?;
+
+    if g_pre != c_pre || g_mid != c_mid || g_post != c_post {
+        return Err("candidate unit.rt does not match regenerated adapter template".into());
+    }
+    if g_pre != k_pre || g_mid != k_mid || g_post != k_post {
+        return Err(
+            "control unit.rt modified immutable signature, headers, or markers outside spec/implementation regions"
+                .into(),
+        );
+    }
+    if k_impl == c_impl {
+        return Err("control unit.rt must modify the implementation body".into());
+    }
+    if impl_only {
+        if k_spec != c_spec {
+            return Err(
+                "--false-contract (impl-only) must keep // BEGIN spec .. // END spec byte-identical to candidate"
+                    .into(),
+            );
+        }
+        validate_impl_body(k_impl)?;
+    } else {
+        let _ = parse_and_validate_spec_region_ex(k_spec, sig, true)?;
+        validate_impl_body(k_impl)?;
+    }
+    Ok(())
 }

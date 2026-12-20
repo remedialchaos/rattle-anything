@@ -27,6 +27,8 @@ const RUNTIME_ASSETS: &[&str] = &[
     "feasibility/adapters/leap/src/main.rt",
     "feasibility/adapters/main.py",
     "feasibility/adapters/python_calendar.py",
+    "feasibility/adapters/python_pure.py",
+    "feasibility/adapters/python_pure_port.py",
     "feasibility/adapters/targets.py",
     "feasibility/qualification/checks.py",
     "feasibility/qualification/pilot.py",
@@ -176,7 +178,7 @@ fn main() {
     }
     let cli_source_digest = sha256_hex(cli_manifest.as_bytes());
 
-    // Hash and collect all 65 runtime assets.
+    // Hash and collect all 67 runtime assets.
     let mut asset_records: Vec<(&str, Vec<u8>, String)> = Vec::with_capacity(RUNTIME_ASSETS.len());
     let mut bundle_input = format!("{ASSETS_SCHEMA}\nrelease {release}\ncli {cli_source_digest}\n");
     for &rel in RUNTIME_ASSETS {
@@ -215,7 +217,7 @@ fn main() {
     let manifest_bytes = manifest_json.into_bytes();
     let manifest_sha256 = sha256_hex(&manifest_bytes);
 
-    // Combine manifest + 65 assets in strictly sorted path order ('bundle-manifest.json' < 'feasibility/...').
+    // Combine manifest + 67 assets in strictly sorted path order ('bundle-manifest.json' < 'feasibility/...').
     let mut all_entries: Vec<(&str, Vec<u8>, String)> = Vec::with_capacity(asset_records.len() + 1);
     all_entries.push((MANIFEST_PATH, manifest_bytes, manifest_sha256));
     all_entries.extend(asset_records);

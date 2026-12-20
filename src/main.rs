@@ -19,8 +19,11 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   migrate-recording PUBLIC.json --json
   analyze PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--json]
   adapter analyze python-calendar|js-leap|go-leap|c-leap [SOURCE] [--json]
+  adapter analyze python-pure SOURCE --unit FN [--sig SIG] [--max-slice-len N] [--json]
   adapter record python-calendar|js-leap|go-leap|c-leap [SOURCE] --work PATH [--json]
+  adapter record python-pure SOURCE --unit FN --work PATH [--sig SIG] [--max-slice-len N] [--json]
   adapter qualify python-calendar|js-leap|go-leap|c-leap [SOURCE] --work PATH --tree PATH [--json]
+  adapter qualify python-pure SOURCE --unit FN --work PATH --tree PATH --candidate DIR --false-contract FILE [--expected-goal NAME] [--wrong-port FILE] [--sig SIG] [--max-slice-len N] [--json]
   plan PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
   diff PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] --since SNAPSHOT.json [--engine rust|shadow|rattle] [--json]
   migrate PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
@@ -45,7 +48,7 @@ UNIT: clamp_percent, checked_percent, count_nonzero, or an M14 PKG::MOD::FN key 
   record --work PATH --unit NAME [--json]
   report --work PATH [--json]
 NAME: clamp_percent, count_nonzero or all
-SOURCE is required for python-calendar and optional for js-leap|go-leap|c-leap (defaults to the bundled canonical source).
+SOURCE is required for python-calendar and python-pure, and optional for js-leap|go-leap|c-leap (defaults to the bundled canonical source).
 Use trusted local checkouts only (--metadata invokes cargo and rustc). Doctor checks prerequisites, not proofs.";
 
 #[derive(Default, Debug)]
@@ -178,7 +181,15 @@ fn main() -> ExitCode {
         );
     }
     if args.first().is_some_and(|s| s == "adapter") {
+        let cli = match env::current_exe() {
+            Ok(cli) => cli,
+            Err(error) => {
+                eprintln!("cannot launch source adapter: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
         return exec_python("feasibility/adapters/main.py", "source adapter", |cmd| {
+            cmd.env("RATTLE_ANYTHING_CLI", cli);
             cmd.args(&args[1..]);
         });
     }

@@ -52,6 +52,10 @@ const RESERVED_PARAM_NAMES: &[&str] = &[
     "None",
 ];
 
+pub fn is_reserved_param_name(name: &str) -> bool {
+    RESERVED_PARAM_NAMES.contains(&name)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ScalarTy {

@@ -11,6 +11,8 @@ const PUBLIC_SEED: u64 = 20261219;
 const SEEDED_COUNT: usize = 128;
 const HOLDOUT_COUNT: usize = 32;
 const BOUNDARY_CAP: usize = 256;
+pub const MAX_CORPUS_JSON_BYTES: usize = 34 * 1024 * 1024;
+const MAX_STREAM_BYTES: usize = 16 * 1024 * 1024;
 
 fn splitmix64(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e3779b97f4a7c15);
@@ -246,6 +248,7 @@ pub fn generate_public_corpus(
     body_literals: &[i128],
     max_slice_len: usize,
 ) -> Result<PublicCorpus, String> {
+    validate_corpus_sig_bounds(sig, max_slice_len)?;
     let mut records: Vec<Vec<u8>> = Vec::new();
     let mut seen: BTreeSet<Vec<u8>> = BTreeSet::new();
     let mut boundary_cases = 0usize;
@@ -381,6 +384,16 @@ pub fn generate_public_corpus(
         }
     }
 
+    if (sig.min_record_width() > 1 || sig.has_slice()) && valid_record.len() > 1 {
+        let mut valid_then_trunc = valid_record.clone();
+        valid_then_trunc.push(valid_record[0]);
+        negative_probes.push(NegativeProbe {
+            label: "valid_then_truncated".into(),
+            stdin_hex: hex_encode(&valid_then_trunc),
+            expected_exit: 2,
+        });
+    }
+
     if sig.params.is_empty() {
         for bad in [1u8, 0xff] {
             negative_probes.push(NegativeProbe {
@@ -412,6 +425,30 @@ pub fn generate_public_corpus(
     }
 
     if sig.has_slice() {
+        let mut trunc_slice = Vec::new();
+        for p in &sig.params {
+            match &p.ty {
+                ArgTy::Scalar { ty } => {
+                    trunc_slice.extend(std::iter::repeat_n(0u8, ty.wire_width()))
+                }
+                ArgTy::ByteArray { len, .. } => trunc_slice.extend(std::iter::repeat_n(0u8, *len)),
+                ArgTy::ByteSlice => {
+                    if max_slice_len >= 2 {
+                        trunc_slice.extend_from_slice(&2u32.to_le_bytes());
+                        trunc_slice.push(0xaa);
+                    } else {
+                        trunc_slice.extend_from_slice(&1u32.to_le_bytes());
+                    }
+                    break;
+                }
+            }
+        }
+        negative_probes.push(NegativeProbe {
+            label: "truncated_slice_payload".into(),
+            stdin_hex: hex_encode(&trunc_slice),
+            expected_exit: 2,
+        });
+
         let mut overlong = Vec::new();
         for p in &sig.params {
             match &p.ty {
@@ -429,6 +466,13 @@ pub fn generate_public_corpus(
             stdin_hex: hex_encode(&overlong),
             expected_exit: 2,
         });
+    }
+
+    let total_stream_bytes: usize = records.iter().map(Vec::len).sum();
+    if total_stream_bytes > MAX_STREAM_BYTES {
+        return Err(format!(
+            "public corpus stream size ({total_stream_bytes} B) exceeds {MAX_STREAM_BYTES} B limit"
+        ));
     }
 
     let batches = chunk_records(&records);
@@ -455,11 +499,184 @@ pub struct HoldoutCorpus {
     pub batches_hex: Vec<String>,
 }
 
-pub fn generate_holdout_corpus(
+fn validate_corpus_sig_bounds(sig: &UnitSig, max_slice_len: usize) -> Result<(), String> {
+    if !(1..=crate::scaffold::types::MAX_ALLOWED_SLICE_LEN).contains(&max_slice_len) {
+        return Err(format!(
+            "max_slice_len {max_slice_len} out of allowed range 1..={}",
+            crate::scaffold::types::MAX_ALLOWED_SLICE_LEN
+        ));
+    }
+    for param in &sig.params {
+        if let ArgTy::ByteArray { len, .. } = param.ty
+            && !(1..=4096).contains(&len)
+        {
+            return Err(format!(
+                "byte array parameter `{}` length {len} out of allowed range 1..=4096",
+                param.name
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn decode_hex_strict(s: &str) -> Result<Vec<u8>, String> {
+    if !s.is_ascii() {
+        return Err("non-ASCII hex string".into());
+    }
+    let bytes = s.as_bytes();
+    if !bytes.len().is_multiple_of(2) {
+        return Err("odd hex length".into());
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.as_chunks::<2>().0 {
+        let hi = match pair[0] {
+            b'0'..=b'9' => pair[0] - b'0',
+            b'a'..=b'f' => pair[0] - b'a' + 10,
+            b'A'..=b'F' => pair[0] - b'A' + 10,
+            _ => return Err("invalid hex digit".into()),
+        };
+        let lo = match pair[1] {
+            b'0'..=b'9' => pair[1] - b'0',
+            b'a'..=b'f' => pair[1] - b'a' + 10,
+            b'A'..=b'F' => pair[1] - b'A' + 10,
+            _ => return Err("invalid hex digit".into()),
+        };
+        out.push((hi << 4) | lo);
+    }
+    Ok(out)
+}
+
+pub fn split_wire_records(
     sig: &UnitSig,
     max_slice_len: usize,
+    batch: &[u8],
+) -> Result<Vec<Vec<u8>>, String> {
+    validate_corpus_sig_bounds(sig, max_slice_len)?;
+    if batch.len() > MAX_STREAM_BYTES {
+        return Err(format!(
+            "wire batch size ({} B) exceeds {MAX_STREAM_BYTES} B limit",
+            batch.len()
+        ));
+    }
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while pos < batch.len() {
+        let start = pos;
+        if sig.params.is_empty() {
+            if batch[pos] != 0 {
+                return Err(format!(
+                    "invalid zero-arity trigger byte {:#04x} at offset {pos}",
+                    batch[pos]
+                ));
+            }
+            pos += 1;
+        } else {
+            for param in &sig.params {
+                match &param.ty {
+                    ArgTy::Scalar { ty: ScalarTy::Bool } => {
+                        if pos >= batch.len() {
+                            return Err("truncated bool record".into());
+                        }
+                        if batch[pos] > 1 {
+                            return Err(format!(
+                                "invalid bool byte {:#04x} at offset {pos}",
+                                batch[pos]
+                            ));
+                        }
+                        pos += 1;
+                    }
+                    ArgTy::Scalar { ty } => {
+                        let w = ty.wire_width();
+                        let next = pos
+                            .checked_add(w)
+                            .ok_or_else(|| "wire offset overflow".to_string())?;
+                        if next > batch.len() {
+                            return Err("truncated scalar record".into());
+                        }
+                        pos = next;
+                    }
+                    ArgTy::ByteArray { len, .. } => {
+                        let next = pos
+                            .checked_add(*len)
+                            .ok_or_else(|| "wire offset overflow".to_string())?;
+                        if next > batch.len() {
+                            return Err("truncated byte-array record".into());
+                        }
+                        pos = next;
+                    }
+                    ArgTy::ByteSlice => {
+                        let hdr_end = pos
+                            .checked_add(4)
+                            .ok_or_else(|| "wire offset overflow".to_string())?;
+                        if hdr_end > batch.len() {
+                            return Err("truncated slice length header".into());
+                        }
+                        let len = u32::from_le_bytes([
+                            batch[pos],
+                            batch[pos + 1],
+                            batch[pos + 2],
+                            batch[pos + 3],
+                        ]) as usize;
+                        if len > max_slice_len {
+                            return Err(format!(
+                                "slice length {len} exceeds max_slice_len {max_slice_len}"
+                            ));
+                        }
+                        let next = hdr_end
+                            .checked_add(len)
+                            .ok_or_else(|| "wire offset overflow".to_string())?;
+                        if next > batch.len() {
+                            return Err("truncated slice payload".into());
+                        }
+                        pos = next;
+                    }
+                }
+            }
+        }
+        if pos <= start {
+            return Err("zero-progress wire record".into());
+        }
+        out.push(batch[start..pos].to_vec());
+    }
+    Ok(out)
+}
+
+pub fn generate_holdout_corpus_with_options(
+    sig: &UnitSig,
+    max_slice_len: usize,
+    seed_bytes: Option<&[u8]>,
     exclude_hex_batches: &[String],
+    strict_exclude: bool,
 ) -> Result<HoldoutCorpus, String> {
+    validate_corpus_sig_bounds(sig, max_slice_len)?;
+    if let Some(seed) = seed_bytes
+        && seed.len() != 32
+    {
+        return Err(format!(
+            "holdout seed must be exactly 32 bytes (got {})",
+            seed.len()
+        ));
+    }
+
+    // Always validate and split exclusions even when returning early on exhaustive domains.
+    let mut seen: BTreeSet<Vec<u8>> = BTreeSet::new();
+    for h in exclude_hex_batches {
+        if strict_exclude {
+            let raw = decode_hex_strict(h)?;
+            for rec in split_wire_records(sig, max_slice_len, &raw)? {
+                seen.insert(rec);
+            }
+        } else if let Ok(raw) = decode_hex_strict(h) {
+            if let Ok(recs) = split_wire_records(sig, max_slice_len, &raw) {
+                for rec in recs {
+                    seen.insert(rec);
+                }
+            } else {
+                seen.insert(raw);
+            }
+        }
+    }
+
     if sig.is_exhaustive() {
         return Ok(HoldoutCorpus {
             private_cases: 0,
@@ -467,23 +684,21 @@ pub fn generate_holdout_corpus(
             batches_hex: Vec::new(),
         });
     }
-    let mut seed_bytes = [0u8; 8];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut seed_bytes))
-        .map_err(|e| format!("failed to read /dev/urandom: {e}"))?;
-    let mut state = u64::from_le_bytes(seed_bytes);
 
-    let mut seen: BTreeSet<Vec<u8>> = BTreeSet::new();
-    // Avoid duplicating exact single-record payloads if passed.
-    for h in exclude_hex_batches {
-        if let Ok(raw) = decode_hex(h) {
-            seen.insert(raw);
-        }
-    }
+    let mut state = if let Some(seed) = seed_bytes {
+        let digest = Sha256::digest(seed);
+        u64::from_le_bytes(digest[0..8].try_into().expect("8-byte slice"))
+    } else {
+        let mut rng_bytes = [0u8; 8];
+        File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut rng_bytes))
+            .map_err(|e| format!("failed to read /dev/urandom: {e}"))?;
+        u64::from_le_bytes(rng_bytes)
+    };
 
     let mut records = Vec::with_capacity(HOLDOUT_COUNT);
     let mut attempts = 0usize;
-    while records.len() < HOLDOUT_COUNT && attempts < HOLDOUT_COUNT * 16 {
+    while records.len() < HOLDOUT_COUNT && attempts < HOLDOUT_COUNT * 64 {
         attempts += 1;
         let mut rec = Vec::new();
         for param in &sig.params {
@@ -496,6 +711,12 @@ pub fn generate_holdout_corpus(
     if records.len() != HOLDOUT_COUNT {
         return Err("could not draw 32 distinct holdout cases".into());
     }
+    let total_stream_bytes: usize = records.iter().map(Vec::len).sum();
+    if total_stream_bytes > MAX_STREAM_BYTES {
+        return Err(format!(
+            "holdout corpus stream size ({total_stream_bytes} B) exceeds {MAX_STREAM_BYTES} B limit"
+        ));
+    }
     let mut digest_hasher = Sha256::new();
     for rec in &records {
         digest_hasher.update(Sha256::digest(rec));
@@ -507,14 +728,4 @@ pub fn generate_holdout_corpus(
         private_sha256,
         batches_hex: batches.iter().map(|b| hex_encode(b)).collect(),
     })
-}
-
-fn decode_hex(s: &str) -> Result<Vec<u8>, String> {
-    if !s.len().is_multiple_of(2) {
-        return Err("odd hex length".into());
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| e.to_string()))
-        .collect()
 }

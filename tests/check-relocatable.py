@@ -241,10 +241,29 @@ def exercise_full_workflow(cli: Path, *, work_root: Path, env: dict, expect_sour
     mcp_roundtrip(cli, mcp_work, 'clamp_percent', mcp_run, cwd=cwd, env=env,
                   allow_propose=True, proposal_files={code_key: example_code})
 
-    # 6. adapter analyze (all 4 adapters; fail if runtime missing) + adapter record python-calendar
+    # 6. adapter analyze (all 4 pinned adapters + generalized python-pure with spaces/Unicode + poisoned RATTLE_ANYTHING_CLI)
     py_an = json.loads(run([cli, 'adapter', 'analyze', 'python-calendar', STDLIB_CALENDAR, '--json'], cwd=cwd, env=env).stdout)
     if py_an['status'] != 'pass':
         fail(f'python-calendar analyze failed: {py_an}')
+    py_pure_dir = work_root / 'py-pure-src'
+    py_pure_dir.mkdir(parents=True, exist_ok=True)
+    py_pure_src = py_pure_dir / 'py pure café.py'
+    py_pure_src.write_text('def clamp_i32(x: int, lo: int, hi: int) -> int:\n    if lo > hi:\n        return lo\n    if x < lo:\n        return lo\n    if x > hi:\n        return hi\n    return x\n')
+    poison_cli_env = dict(env, RATTLE_ANYTHING_CLI='/nonexistent/poisoned-cli')
+    pp_an = json.loads(run(
+        [cli, 'adapter', 'analyze', 'python-pure', py_pure_src, '--unit', 'clamp_i32',
+         '--sig', '(i32, i32, i32) -> i32', '--json'],
+        cwd=cwd, env=poison_cli_env,
+    ).stdout)
+    if pp_an['status'] != 'pass' or pp_an['analysis']['unit'] != 'python::clamp_i32':
+        fail(f'relocated adapter analyze python-pure failed: {pp_an}')
+    pp_rec = json.loads(run(
+        [cli, 'adapter', 'record', 'python-pure', py_pure_src, '--unit', 'clamp_i32',
+         '--sig', '(i32, i32, i32) -> i32', '--work', work_root / 'ad-py-pure', '--json'],
+        cwd=cwd, env=poison_cli_env,
+    ).stdout)
+    if pp_rec['status'] != 'pass' or pp_rec['recorded'] != 384 or not Path(pp_rec['scaffold_dir']).is_dir():
+        fail(f'relocated adapter record python-pure failed: {pp_rec}')
     for key in ('js-leap', 'go-leap', 'c-leap'):
         an = json.loads(run([cli, 'adapter', 'analyze', key, '--json'], cwd=cwd, env=env).stdout)
         if an['status'] != 'pass':
@@ -351,7 +370,7 @@ def check_mode_a(cli_src: Path, diff_worker: Path | None, budget_worker: Path | 
     env = clean_env(tmp / 'mode-a/env', extra={'PYTHONPATH': str(poison)})
 
     inst1 = json.loads(run([cli, 'assets', 'install', share_dir, '--json'], cwd=tmp, env=env).stdout)
-    if inst1['status'] != 'installed' or inst1['files'] != 66:
+    if inst1['status'] != 'installed' or inst1['files'] != 68:
         fail(f'unexpected assets install output: {inst1}')
     inst2 = json.loads(run([cli, 'assets', 'install', share_dir, '--json'], cwd=tmp, env=env).stdout)
     if inst2['status'] != 'already_installed':
@@ -660,7 +679,7 @@ def check_mode_d(cli: Path, share_dir: Path, bundle_dir: Path, tmp: Path):
         fail('git-mode revision() ignored dirty tests/check-self.py')
     check_self.write_bytes(orig_check_self)
 
-    # 10. Direct Python execution in bundle without RATTLE_ANYTHING_BUNDLE_DIGEST fails (S5)
+    # 10. Direct Python execution in bundle without RATTLE_ANYTHING_BUNDLE_DIGEST or RATTLE_ANYTHING_CLI fails
     no_digest = run(
         [sys.executable, '-I', '-S', '-B', bundle_dir / 'feasibility/rattle/demo.py',
          'record', '--work', base / 'w-no-digest', '--unit', 'clamp_percent', '--json'],
@@ -669,7 +688,27 @@ def check_mode_d(cli: Path, share_dir: Path, bundle_dir: Path, tmp: Path):
     if 'missing verified bundle digest' not in no_digest.stdout:
         fail(f'direct bundle demo.py did not require RATTLE_ANYTHING_BUNDLE_DIGEST: {no_digest.stdout}')
 
-    print('PASS Mode D (all 10 fail-closed negative controls)')
+    pp_file = base / 'direct.py'
+    pp_file.write_text("def id_u8(x: 'u8') -> 'u8':\n    return x\n")
+    no_cli = run(
+        [sys.executable, '-I', '-S', '-B', bundle_dir / 'feasibility/adapters/main.py',
+         'analyze', 'python-pure', pp_file, '--unit', 'id_u8', '--json'],
+        cwd=cwd, env=env, expect_status=1,
+    )
+    if 'RATTLE_ANYTHING_CLI' not in no_cli.stdout:
+        fail(f'direct bundle adapters/main.py did not require RATTLE_ANYTHING_CLI: {no_cli.stdout}')
+
+    # 11. Tamper detection on the two new M17 python-pure assets
+    for rel_asset in ('feasibility/adapters/python_pure.py', 'feasibility/adapters/python_pure_port.py'):
+        target_asset = bundle_dir / rel_asset
+        orig_asset = target_asset.read_bytes()
+        mut = bytearray(orig_asset)
+        mut[0] ^= 1
+        target_asset.write_bytes(bytes(mut))
+        assert_fails_closed(f'tamper-{target_asset.name}')
+        target_asset.write_bytes(orig_asset)
+
+    print('PASS Mode D (all 11 fail-closed negative controls)')
 
 
 def check_mode_e(diff_worker: Path | None, budget_worker: Path | None, tmp: Path):
@@ -684,7 +723,7 @@ def check_mode_e(diff_worker: Path | None, budget_worker: Path | None, tmp: Path
         disposable_repo,
         ignore=shutil.ignore_patterns('.git', 'target', '__pycache__', '*.pyc'),
     )
-    build_env = dict(env, CARGO_TARGET_DIR=str(disposable_target), CARGO_BUILD_JOBS='4')
+    build_env = dict(env, CARGO_TARGET_DIR=str(disposable_target), CARGO_BUILD_JOBS='4', RUSTC_WRAPPER='')
     run(['cargo', 'build', '--offline', '--locked'], cwd=disposable_repo, env=build_env, timeout=300)
 
     prefix = base / 'deleted-test-prefix'
