@@ -1,6 +1,7 @@
 mod analysis;
 mod doctor;
 mod harness;
+mod scaffold;
 
 use std::{
     env,
@@ -28,14 +29,14 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   audit DIRECTORY [--symbol TARGET::FUNCTION] [--tree PATH --work PATH] [--json]
   strengthen DIRECTORY [--max-input BYTE] [--tree PATH --work PATH] [--json]
   repair DIRECTORY [--tree PATH --work PATH] [--json]
-  assist --work PATH --unit PORT [--run ID] [--patch FILE | --send --exec /path/to/program ARGS...]
-  recheck --work PATH --unit PORT --run ID --accept DIGEST --private PATH --tree PATH
-  mcp --work PATH --unit PORT --run ID [--allow-propose] [--private PATH]
-  specify --work PATH --unit PORT [--json]
-  port --work PATH --unit PORT --review SHA256 [--example] [--json]
-  prove --candidate --work PATH --unit PORT --tree PATH [--repair] [--attempts 1..3] [--seconds 1..7200] [--json]
-  report --candidate --work PATH --unit PORT [--json]
-PORT: clamp_percent, checked_percent or count_nonzero
+  assist --work PATH --unit UNIT [--run ID] [--patch FILE | --send --exec /path/to/program ARGS...]
+  recheck [PACKAGE] --work PATH --unit UNIT --run ID [--review SHA256] --accept DIGEST --private PATH --tree PATH
+  mcp --work PATH --unit UNIT --run ID [--allow-propose] [--private PATH]
+  specify [PACKAGE] [--freeze] [--package NAME] [--features A,B | --no-default-features] --work PATH --unit UNIT [--max-slice-len N] [--standalone-copy] [--allow-target-build-hooks] [--tree PATH] [--json]
+  port [PACKAGE] [--package NAME] [--features A,B | --no-default-features] --work PATH --unit UNIT --review SHA256 [--example] [--json]
+  prove --candidate [PACKAGE] --work PATH --unit UNIT [--review SHA256] --tree PATH [--repair] [--attempts 1..3] [--seconds 1..7200] [--json]
+  report --candidate --work PATH --unit UNIT [--json]
+UNIT: clamp_percent, checked_percent, count_nonzero, or an M14 PKG::MOD::FN key / unit slug
   doctor [--tree PATH] [--json]
   demo|prove|verify --tree PATH --work PATH --unit NAME [--json] [--controls]
   record --work PATH --unit NAME [--json]
@@ -182,6 +183,15 @@ fn main() -> ExitCode {
             "promotion blocked: caller switch requires explicit operator authorization; use plan --routes or migrate to inspect qualified boundaries"
         );
         return ExitCode::FAILURE;
+    }
+    if args.first().is_some_and(|s| s.starts_with("__scaffold-")) {
+        return match scaffold::run(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if matches!(
         args.first().map(String::as_str),

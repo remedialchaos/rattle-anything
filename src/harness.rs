@@ -23,36 +23,66 @@ fn output(ty: &Type) -> Option<String> {
         .iter()
         .map(|s| s.ident.to_string())
         .collect();
-    if p.qself.is_some()
-        || !matches!(
-            names.join("::").as_str(),
-            "Result" | "std::result::Result" | "core::result::Result"
-        )
-    {
+    if p.qself.is_some() {
         return None;
     }
+    let joined = names.join("::");
     let PathArguments::AngleBracketed(args) = &last.arguments else {
         return None;
     };
     let mut args = args.args.iter();
-    let (Some(GenericArgument::Type(ok)), Some(GenericArgument::Type(err)), None) =
-        (args.next(), args.next(), args.next())
-    else {
+    match joined.as_str() {
+        "Option" | "std::option::Option" | "core::option::Option" => {
+            let (Some(GenericArgument::Type(inner)), None) = (args.next(), args.next()) else {
+                return None;
+            };
+            Some(format!("Option<{}>", scalar(inner)?))
+        }
+        "Result" | "std::result::Result" | "core::result::Result" => {
+            let (Some(GenericArgument::Type(ok)), Some(GenericArgument::Type(err)), None) =
+                (args.next(), args.next(), args.next())
+            else {
+                return None;
+            };
+            Some(format!("Result<{}, {}>", scalar(ok)?, scalar(err)?))
+        }
+        _ => None,
+    }
+}
+
+pub fn byte_array_len(ty: &Type) -> Option<usize> {
+    let Type::Array(arr) = ty else { return None };
+    if scalar(&arr.elem).as_deref() != Some("u8") {
+        return None;
+    }
+    let syn::Expr::Lit(lit) = &arr.len else {
         return None;
     };
-    Some(format!("Result<{}, {}>", scalar(ok)?, scalar(err)?))
+    let syn::Lit::Int(int) = &lit.lit else {
+        return None;
+    };
+    let n: usize = int.base10_parse().ok()?;
+    (1..=4096).contains(&n).then_some(n)
 }
 
 fn argument(ty: &Type) -> Result<String, String> {
+    if let Some(n) = byte_array_len(ty) {
+        return Ok(format!("[u8; {n}]"));
+    }
     if let Type::Reference(r) = ty
         && r.mutability.is_none()
         && r.lifetime.is_none()
-        && let Type::Slice(s) = &*r.elem
-        && scalar(&s.elem).as_deref() == Some("u8")
     {
-        return Ok("&[u8]".into());
+        if let Some(n) = byte_array_len(&r.elem) {
+            return Ok(format!("&[u8; {n}]"));
+        }
+        if let Type::Slice(s) = &*r.elem
+            && scalar(&s.elem).as_deref() == Some("u8")
+        {
+            return Ok("&[u8]".into());
+        }
     }
-    scalar(ty).ok_or_else(|| "expected integer, bool or &[u8] argument".into())
+    scalar(ty).ok_or_else(|| "expected integer, bool, &[u8], [u8; N] or &[u8; N] argument".into())
 }
 
 // A sentinel larger than the exhaustive budget forces sampling without needing
@@ -60,13 +90,37 @@ fn argument(ty: &Type) -> Result<String, String> {
 fn radix(name: &str) -> u64 {
     match name {
         "bool" => 2,
-        "u8" | "i8" => 256,
-        "u16" | "i16" => 65536,
+        "u8" | "i8" | "[u8; 1]" | "&[u8; 1]" => 256,
+        "u16" | "i16" | "[u8; 2]" | "&[u8; 2]" => 65536,
         _ => 65537,
     }
 }
 
+fn parse_byte_array_str(name: &str) -> Option<(bool, usize)> {
+    let (is_ref, inner) = match name.strip_prefix('&') {
+        Some(rest) => (true, rest),
+        None => (false, name),
+    };
+    let len = inner
+        .strip_prefix("[u8; ")?
+        .strip_suffix(']')?
+        .parse()
+        .ok()?;
+    Some((is_ref, len))
+}
+
 fn sample(name: &str) -> String {
+    if let Some((is_ref, n)) = parse_byte_array_str(name) {
+        let prefix = if is_ref { "&" } else { "" };
+        return format!(
+            "{prefix}match index {{
+            0 => [0u8; {n}], 1 => [255u8; {n}], 2 => std::array::from_fn(|i| i as u8),
+            3 => std::array::from_fn(|i| if i == 0 {{ 1 }} else {{ 0 }}),
+            4 => std::array::from_fn(|i| if i + 1 == {n} {{ 1 }} else {{ 0 }}),
+            _ => std::array::from_fn(|_| next(&mut state) as u8),
+        }}"
+        );
+    }
     match name {
         "bool" => {
             "match index { 0 | 2 => false, 1 | 3 | 4 => true, _ => next(&mut state) & 1 != 0 }"
@@ -100,7 +154,7 @@ pub fn signature_types(sig: &Signature) -> Result<(Vec<String>, String), String>
         ReturnType::Type(_, ty) => output(ty),
         _ => None,
     }
-    .ok_or("expected scalar or Result<scalar, scalar> output")?;
+    .ok_or("expected scalar, Option<scalar> or Result<scalar, scalar> output")?;
     let types = sig
         .inputs
         .iter()
@@ -195,6 +249,13 @@ pub fn generate(sig: &Signature, path: &str, batch: Batch) -> Result<String, Str
             stride *= base;
             if ty == "bool" {
                 format!("{digit} != 0")
+            } else if let Some((is_ref, n)) = parse_byte_array_str(ty) {
+                let prefix = if is_ref { "&" } else { "" };
+                if n == 1 {
+                    format!("{prefix}[({digit}) as u8]")
+                } else {
+                    format!("{prefix}[(({digit}) & 0xff) as u8, ((({digit}) >> 8) & 0xff) as u8]")
+                }
             } else {
                 format!("({digit}) as {ty}")
             }

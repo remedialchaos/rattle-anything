@@ -225,11 +225,36 @@ fn qualify(package: &str, module: &str, name: &str, imports: &Map<Map<String>>) 
     Some(format!("{base}::{}", parts.collect::<Vec<_>>().join("::")))
 }
 
+fn is_prelude_constructor(name: &str) -> bool {
+    matches!(
+        name,
+        "Ok" | "Err"
+            | "Some"
+            | "None"
+            | "Option::Some"
+            | "Option::None"
+            | "Result::Ok"
+            | "Result::Err"
+            | "core::option::Option::Some"
+            | "core::option::Option::None"
+            | "std::option::Option::Some"
+            | "std::option::Option::None"
+            | "core::result::Result::Ok"
+            | "core::result::Result::Err"
+            | "std::result::Result::Ok"
+            | "std::result::Result::Err"
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn resolve(
     inv: &mut Inventory,
     calls: Map<Calls>,
     imports: &Map<Map<String>>,
     ambiguous: &Set,
+    module_items: &Map<Set>,
+    opaque_modules: &Set,
+    no_implicit_prelude: bool,
 ) {
     let catalog = catalog::catalog();
     let keys: Set = inv.units.keys().cloned().collect();
@@ -243,6 +268,9 @@ pub(super) fn resolve(
                 "conditional or ambiguous definition",
             ));
         }
+        let mod_items = module_items.get(&call.module);
+        let mod_imports = imports.get(&call.module);
+        let mod_opaque = opaque_modules.contains(&call.module);
         for (name, line) in call.names {
             let first = name.split("::").next().unwrap();
             let path = qualify(&inv.package, &call.module, &name, imports);
@@ -256,6 +284,17 @@ pub(super) fn resolve(
                     tested.push((target.clone(), key.clone()));
                 }
                 unit.dependencies.insert(target);
+            } else if is_prelude_constructor(&name)
+                && !no_implicit_prelude
+                && !call.local_import
+                && !mod_opaque
+                && !call.locals.contains(first)
+                && !mod_items.is_some_and(|items| items.contains(first))
+                && !mod_imports.is_some_and(|im| im.contains_key(first))
+            {
+                // Built-in prelude Option/Result constructors are safe value constructors
+                // when guaranteed unshadowed by locals, module items, imports, macros, or
+                // #![no_implicit_prelude].
             } else {
                 let alias = imports
                     .get(&call.module)

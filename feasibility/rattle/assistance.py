@@ -1,4 +1,4 @@
-"""One reviewed M3 task, untrusted proposals, operator-only fresh verification."""
+"""One reviewed M3/M14 task, untrusted proposals, operator-only fresh verification."""
 import argparse
 from contextlib import contextmanager
 from difflib import unified_diff
@@ -11,11 +11,12 @@ import re
 import sys
 from uuid import uuid4
 
-from build_gate import require
+from build_gate import digest, require
 from demo import PROJECT, revision, save
 from exchange import (TARGETS, encode, identity, materialize, read_tree, regular,
                       scaffold, validate_patch)
 import migration
+import scaffold as m14
 
 ERRORS = migration.ERRORS + (RecursionError,)
 LIMIT = 65536
@@ -38,8 +39,10 @@ def parse():
     commands = cli.add_subparsers(dest='command', required=True)
     for name in ('assist', 'mcp', 'recheck'):
         p = commands.add_parser(name, allow_abbrev=False)
+        if name == 'recheck':
+            p.add_argument('package_dir', nargs='?', type=Path, default=None)
         p.add_argument('--work', required=True, type=Path)
-        p.add_argument('--unit', required=True, choices=TARGETS)
+        p.add_argument('--unit', required=True)
         p.add_argument('--run', required=name != 'assist', default=uuid4().hex)
         if name == 'assist':
             p.add_argument('--patch', type=Path)
@@ -53,6 +56,10 @@ def parse():
             else:
                 p.add_argument('--tree', type=Path, required=True)
                 p.add_argument('--accept', required=True)
+                p.add_argument('--review', default=None)
+                p.add_argument('--package', dest='package_name', default=None)
+                p.add_argument('--features', default=None)
+                p.add_argument('--no-default-features', action='store_true')
     args = cli.parse_args()
     flags = sys.argv[3:]
     if '--exec' in flags:
@@ -65,25 +72,36 @@ def parse():
             cli.error('choose a local --patch or explicitly --send --exec /absolute/program [args...]')
         if not 1 <= args.timeout <= 600:
             cli.error('timeout must be 1..600 seconds')
+    args.unit_raw = args.unit
+    args.unit = m14.resolve_unit_slug(args.cli, args.unit, args.work)
     return args
 
 
 def task(args, home):
-    token, review = migration.acknowledged(args, home)
+    is_m3 = m14.is_m3_unit(args.unit)
+    token, review = migration.acknowledged(args, home, verify_package=False)
     files = read_tree(home / 'candidate')
-    if files != scaffold(args.unit, False):
-        validate_patch(args.unit, files)
+    if is_m3:
+        if files != scaffold(args.unit, False):
+            validate_patch(args.unit, files)
+    else:
+        if files != m14.scaffold_template(review):
+            m14.validate_candidate(args.cli, review, files)
     # Regenerate rather than forwarding an agent-writable task, log, or observation.
     envelope = strict(review['task.json'])
-    envelope.update(run=args.run, review=token, base=identity(files),
-                    contract=strict(review['contract.json']),
-                    files={k: files[k].decode() for k in envelope['editable']},
-                    request='Return JSON {run, base, files}. Repeat run and base. '
-                            'Supply full text only for changed editable paths relative to candidate/.')
+    envelope.update(
+        run=args.run,
+        review=token,
+        base=identity(files),
+        contract=strict(review['contract.json']),
+        files={k: files[k].decode() for k in envelope['editable']},
+        request='Return JSON {run, base, files}. Repeat run and base. '
+                'Supply full text only for changed editable paths relative to candidate/.',
+    )
     return envelope, files, review
 
 
-def validate(envelope, files, proposal):
+def validate(args, envelope, files, review, proposal):
     require(isinstance(proposal, dict) and set(proposal) == {'run', 'base', 'files'}, 'invalid patch envelope')
     require(all(proposal[k] == envelope[k] for k in ('run', 'base')), 'wrong run or stale base')
     edits = proposal['files']
@@ -92,18 +110,25 @@ def validate(envelope, files, proposal):
     require(all(isinstance(value, str) and value != envelope['files'][key] for key, value in edits.items()),
             'expected changed file text')
     candidate = files | {k: v.encode() for k, v in edits.items()}
-    validate_patch(envelope['unit'], candidate)
+    if m14.is_m3_unit(envelope['unit']):
+        validate_patch(envelope['unit'], candidate)
+    else:
+        m14.validate_candidate(args.cli, review, candidate)
     return candidate
 
 
-def inspect(envelope, files, candidate):
+def inspect(args, envelope, files, review, candidate):
     diff = ''.join(line for path in sorted(candidate) for line in unified_diff(
         files[path].decode().splitlines(True), candidate[path].decode().splitlines(True),
         fromfile='a/' + path, tofile='b/' + path))
     frozen = dict(unit=envelope['unit'], run=envelope['run'], review=envelope['review'],
                   base=envelope['base'], candidate=identity(candidate), revision=revision())
+    extra = {}
+    if not m14.is_m3_unit(envelope['unit']):
+        frozen['cli_sha256'] = digest(Path(args.cli).resolve(strict=True))
+        extra['contract_preview'] = m14.contract_preview(review)
     return dict(**frozen, status='proposed', proof='not_run', promotion='blocked', diff=diff,
-                target=envelope['target'], approval_digest=sha256(encode(frozen)).hexdigest())
+                target=envelope['target'], approval_digest=sha256(encode(frozen)).hexdigest(), **extra)
 
 
 def proposal_path(home, run):
@@ -118,9 +143,9 @@ def bounded(path):
 
 
 def submit(args, home, proposal):
-    envelope, files, _ = task(args, home)
-    candidate = validate(envelope, files, proposal)
-    result = inspect(envelope, files, candidate)
+    envelope, files, review = task(args, home)
+    candidate = validate(args, envelope, files, review, proposal)
+    result = inspect(args, envelope, files, review, candidate)
     data = encode(proposal)
     require(len(data) <= LIMIT, 'patch exceeds 64 KiB')
     dest = proposal_path(home, args.run)
@@ -138,8 +163,8 @@ def submit(args, home, proposal):
 
 def pending(args, home):
     envelope, files, review = task(args, home)
-    candidate = validate(envelope, files, bounded(proposal_path(home, args.run)))
-    return inspect(envelope, files, candidate), candidate, review
+    candidate = validate(args, envelope, files, review, bounded(proposal_path(home, args.run)))
+    return inspect(args, envelope, files, review, candidate), candidate, review
 
 
 def assist(args):
@@ -163,7 +188,10 @@ def assist(args):
 def private_root(args, create):
     root = args.private.resolve()
     require(root == args.private.absolute(), 'use a real private path')
-    for other in (args.work.resolve(), PROJECT, getattr(args, 'tree', PROJECT).resolve()):
+    others = [args.work.resolve(), PROJECT, getattr(args, 'tree', PROJECT).resolve()]
+    if getattr(args, 'package_dir', None) is not None:
+        others.append(args.package_dir.resolve())
+    for other in others:
         require(not root.is_relative_to(other) and not other.is_relative_to(root),
                 'private evidence must be outside the exchange and checkouts')
     if create:
@@ -178,9 +206,25 @@ def private_root(args, create):
 
 
 def recheck(args):
+    is_m3 = m14.is_m3_unit(args.unit)
+    if not is_m3:
+        require(args.package_dir is not None, 'M14 recheck requires explicit PACKAGE directory')
+        require(args.review is not None, 'M14 recheck requires explicit operator-pinned --review SHA256')
     # Consume only validated source bytes. Never resume a run from the proposal side.
     with migration.workspace(args) as home:
         record, files, review = pending(args, home)
+        if not is_m3:
+            feats = getattr(args, 'features', None)
+            no_def = getattr(args, 'no_default_features', False)
+            cli_opts = dict(
+                package_name=getattr(args, 'package_name', None),
+                explicit_features=(feats is not None) or no_def,
+                default_features=(feats is None) and (not no_def),
+                features=[f for f in feats.split(',') if f] if feats else [],
+            )
+            token, _ = m14.verify_review(args.cli, review, expected_review=args.review,
+                                         package_dir=args.package_dir, cli_opts=cli_opts)
+            require(token == record['review'], 'review digest mismatch')
         require(record['approval_digest'] == args.accept, 'inspect and accept this exact proposal')
     with private_root(args, True) as work:
         work.mkdir()
@@ -207,9 +251,12 @@ def receipt(args):
             require(accepted['run'] == args.run and accepted['unit'] == args.unit and
                     accepted['candidate'] == identity(read_tree(home / 'candidate')) and
                     accepted['review'] == decision['review'], 'wrong verifier receipt')
-            return dict(proposal=args.run, candidate=accepted['candidate'], **{
+            out = dict(proposal=args.run, candidate=accepted['candidate'], **{
                 k: decision.get(k, 'not_run') for k in ('unit', 'run', 'status', 'category', 'proof',
                                                         'replay', 'promotion', 'scope')})
+            if not m14.is_m3_unit(args.unit):
+                out['source_freshness'] = decision.get('source_freshness', 'not_checked')
+            return out
 
 
 def main():

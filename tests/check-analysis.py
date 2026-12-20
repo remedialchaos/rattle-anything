@@ -59,6 +59,15 @@ def graph(root, tmp):
     require(ranks[CAP] < ranks[LEFT] < ranks[OUTER] and ranks[CAP] < ranks[RIGHT], 'caller before callee')
     require(not first['plan']['switch_order'] and not first['plan']['switch_authorized'], 'unqualified switch')
     old = save(tmp / 'first.json', first)
+    require(first['catalog_version'] == 2, 'expected catalog_version 2')
+    stale_v1 = save(tmp / 'v1.json', dict(first, catalog_version=1))
+    require('catalog_version' in invoke(root, 'plan', '--since', stale_v1, fail=True),
+            'accepted mismatched catalog_version 1 snapshot')
+    missing_cv = dict(first)
+    missing_cv.pop('catalog_version')
+    stale_none = save(tmp / 'none.json', missing_cv)
+    require('catalog_version' in invoke(root, 'plan', '--since', stale_none, fail=True),
+            'accepted snapshot missing catalog_version')
     require(plan(root, '--since', old)['plan']['invalidation']['invalidated'] == [], 'false drift')
     a = plan(root, '--features', 'fast,small', '--since', old)
     b = plan(root, '--features', 'small,fast', '--since', old)

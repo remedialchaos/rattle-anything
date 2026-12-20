@@ -4,7 +4,11 @@
   "cli": "rattle-anything/cli-v1",
   "doctor": "rattle-anything/doctor-v1",
   "inventory": "rattle-anything/rust-v1",
+  "catalog_version": 2,
   "cases": "rattle-anything/cases-v1",
+  "cases_binary": "rattle-anything/cases-v2",
+  "scaffold": "rattle-anything/scaffold-v1",
+  "wire": "rattle-anything/wire-v1",
   "evidence": "rattle-anything/evidence-v2",
   "migration": "rattle-anything/historical-cases-v1",
   "policy": {

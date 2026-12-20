@@ -17,7 +17,8 @@ from emit import check_tree
 from exchange import (TARGETS, identity, materialize, read_tree, regular, review_files,
                       scaffold, validate_patch)
 from proof import hashes
-from repair import prove
+from repair import prove, prove_scaffold
+import scaffold as m14
 
 ERRORS = (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError)
 
@@ -26,10 +27,22 @@ def parse():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('cli')
     parser.add_argument('command', choices=('specify', 'port', 'prove', 'report'))
-    parser.add_argument('--unit', required=True, choices=TARGETS)
+    command = sys.argv[2] if len(sys.argv) > 2 else None
+    if command in ('specify', 'port', 'prove'):
+        parser.add_argument('package_dir', nargs='?', type=Path, default=None)
+    parser.add_argument('--unit', required=True)
     parser.add_argument('--work', required=True, type=Path)
     parser.add_argument('--json', action='store_true')
-    command = sys.argv[2] if len(sys.argv) > 2 else None
+    if command in ('specify', 'port', 'prove'):
+        parser.add_argument('--package', dest='package_name', default=None)
+        parser.add_argument('--features', default=None)
+        parser.add_argument('--no-default-features', action='store_true')
+        parser.add_argument('--max-slice-len', type=int, default=4098)
+        parser.add_argument('--standalone-copy', action='store_true')
+        parser.add_argument('--allow-target-build-hooks', action='store_true')
+    if command == 'specify':
+        parser.add_argument('--freeze', action='store_true')
+        parser.add_argument('--tree', type=Path, default=None)
     if command == 'port':
         parser.add_argument('--review', required=True)
         parser.add_argument('--example', action='store_true')
@@ -37,75 +50,128 @@ def parse():
         parser.add_argument('--candidate', required=True, action='store_true')
     if command == 'prove':
         parser.add_argument('--tree', required=True, type=Path)
+        parser.add_argument('--review', default=None)
         parser.add_argument('--repair', action='store_true')
         parser.add_argument('--seconds', type=int, default=3600)
         parser.add_argument('--attempts', type=int, default=3, choices=(1, 2, 3))
     options = [arg for arg in sys.argv[3:] if arg.startswith('--')]
     if len(set(arg.split('=')[0] for arg in options)) != len(options):
         parser.error('duplicate option')
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     if not 1 <= getattr(args, 'seconds', 1) <= 7200:
         parser.error('seconds must be in 1..7200')
+    if getattr(args, 'features', None) is not None and getattr(args, 'no_default_features', False):
+        parser.error('choose --features or --no-default-features, not both')
+    args.unit_raw = args.unit
+    args.unit = m14.resolve_unit_slug(args.cli, args.unit, args.work)
     return args
+
+
+def _m14_opts(args):
+    feats = getattr(args, 'features', None)
+    no_def = getattr(args, 'no_default_features', False)
+    default_features = (feats is None) and (not no_def)
+    feat_list = [f for f in feats.split(',') if f] if feats else []
+    return dict(
+        package_name=getattr(args, 'package_name', None),
+        default_features=default_features,
+        features=feat_list,
+        max_slice_len=getattr(args, 'max_slice_len', 4098),
+        standalone_copy=getattr(args, 'standalone_copy', False),
+        allow_target_build_hooks=getattr(args, 'allow_target_build_hooks', False),
+    )
 
 
 @contextmanager
 def workspace(args):
     root = args.work.resolve()
     require(root == args.work.absolute(), 'use a real work path without links or ..')
-    for checkout in (PROJECT, getattr(args, 'tree', PROJECT).resolve()):
+    checkouts = [PROJECT]
+    if getattr(args, 'tree', None) is not None:
+        checkouts.append(args.tree.resolve())
+    if getattr(args, 'package_dir', None) is not None:
+        checkouts.append(args.package_dir.resolve())
+    for checkout in checkouts:
         require(not root.is_relative_to(checkout) and not checkout.is_relative_to(root),
-                'use a separate work directory outside both checkouts')
-    if args.command == 'specify':
+                'use a separate work directory outside checkouts and target package')
+    is_freeze = args.command == 'specify' and getattr(args, 'freeze', False)
+    if args.command == 'specify' and not is_freeze:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(root.stat().st_uid == os.getuid() and not root.stat().st_mode & 0o077, 'need private 0700 work')
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         home = root / args.unit
-        if args.command == 'specify':
+        require(home.parent == root, f'unit slug escapes work directory: {args.unit}')
+        if args.command == 'specify' and not is_freeze:
             home.mkdir()
         require(home.is_dir() and not home.is_symlink(), 'missing or linked unit')
-        require(all(not p.is_symlink() and p.name in {'review', 'candidate', 'reviewed.json',
-                    'runs', 'latest.json', 'retired', 'proposals'} for p in home.iterdir()), 'unexpected or linked unit entry')
+        allowed = {'review', 'candidate', 'reviewed.json', 'runs', 'latest.json', 'retired', 'proposals'}
+        if not m14.is_m3_unit(args.unit):
+            allowed.add('draft')
+        require(all(not p.is_symlink() and p.name in allowed for p in home.iterdir()),
+                'unexpected or linked unit entry')
         yield home
     finally:
         os.close(fd)
 
 
-def acknowledged(args, home):
-    review = review_files(args.cli, args.unit)
-    require(read_tree(home / 'review') == review, 'stale review, baseline or lemma')
-    token = identity(review)
-    require(json.loads(regular(home / 'reviewed.json')) == dict(unit=args.unit, review=token),
+def acknowledged(args, home, *, verify_package=True):
+    if m14.is_m3_unit(args.unit):
+        review = review_files(args.cli, args.unit)
+        require(read_tree(home / 'review') == review, 'stale review, baseline or lemma')
+        token = identity(review)
+        require(json.loads(regular(home / 'reviewed.json')) == dict(unit=args.unit, review=token),
+                'missing or changed review acknowledgement')
+        return token, review
+    review_tree = read_tree(home / 'review')
+    expected = getattr(args, 'review', None)
+    pkg = getattr(args, 'package_dir', None) if verify_package else None
+    cli_opts = None
+    if verify_package:
+        feats = getattr(args, 'features', None)
+        no_def = getattr(args, 'no_default_features', False)
+        cli_opts = dict(
+            package_name=getattr(args, 'package_name', None),
+            explicit_features=(feats is not None) or no_def,
+            default_features=(feats is None) and (not no_def),
+            features=[f for f in feats.split(',') if f] if feats else [],
+        )
+    token, _ = m14.verify_review(args.cli, review_tree, expected_review=expected,
+                                 package_dir=pkg, cli_opts=cli_opts)
+    require(json.loads(regular(home / 'reviewed.json')) == dict(unit=home.name, review=token),
             'missing or changed review acknowledgement')
-    return token, review
+    return token, review_tree
 
 
-def inputs(args, home):
-    token, _ = acknowledged(args, home)
+def inputs(args, home, *, verify_package=True):
+    token, review = acknowledged(args, home, verify_package=verify_package)
     files = read_tree(home / 'candidate')
-    validate_patch(args.unit, files)
-    return token, files
+    if m14.is_m3_unit(args.unit):
+        validate_patch(args.unit, files)
+    else:
+        m14.validate_candidate(args.cli, review, files)
+    return token, files, review
 
 
 def current(home):
     pointer = json.loads(regular(home / 'latest.json'))
-    run = UUID(hex=pointer['run']).hex
+    run_id = UUID(hex=pointer['run']).hex
     require('digest' in pointer, 'interrupted run, rerun prove')
-    folder = home / 'runs' / run
+    folder = home / 'runs' / run_id
     evidence = read_tree(folder)
     path = folder / 'decision.json'
     require(pointer['digest'] == digest(path), 'stale decision')
     decision = json.loads(evidence.pop('decision.json'))
-    require(decision['run'] == run and decision['unit'] == home.name and
+    require(decision['run'] == run_id and decision['unit'] == home.name and
             decision['evidence'] == hashes(evidence), 'stale evidence')
     return decision
 
 
 def report(args, home):
     decision = current(home)
-    token, files = inputs(args, home)
+    is_m3 = m14.is_m3_unit(args.unit)
+    token, files, _ = inputs(args, home, verify_package=False)
     require(token == decision['review'] and hashes(files) == decision['submitted'], 'stale candidate')
     if decision['status'] == 'pass':
         require(revision() == decision['revision'], 'checkout changed')
@@ -114,6 +180,8 @@ def report(args, home):
         require(digest(tree / 'rattle/build/rattle') == decision['compiler_sha256'], 'stale compiler')
         if 'private_sha256' in decision['observed']:
             regular(home / 'retired' / ('used-' + decision['observed']['private_sha256']))
+    if not is_m3:
+        decision = dict(decision, source_freshness='not_checked')
     return decision
 
 
@@ -126,7 +194,13 @@ def expired(*_):
 
 
 def run(args, home, *, external=None):
-    token, files = inputs(args, home)
+    is_m3 = m14.is_m3_unit(args.unit)
+    if not is_m3:
+        require(getattr(args, 'package_dir', None) is not None,
+                'M14 prove requires explicit PACKAGE directory')
+        require(getattr(args, 'review', None) is not None,
+                'M14 prove requires explicit operator-pinned --review SHA256')
+    token, files, review_tree = inputs(args, home, verify_package=True)
     external = external or home.parent / 'external'
     require(not os.path.lexists(external),
             'reserved external directory is not empty, move it aside before resuming')
@@ -150,8 +224,12 @@ def run(args, home, *, external=None):
     signal.alarm(args.seconds)
     try:
         result['revision'] = revision()
-        prove(args, home, folder, files, result, start + args.seconds, previous, external)
-        require((token, files) == inputs(args, home), 'submitted files changed during proof')
+        if is_m3:
+            prove(args, home, folder, files, result, start + args.seconds, previous, external)
+        else:
+            prove_scaffold(args, home, folder, review_tree, files, result, start + args.seconds, external)
+        require((token, files) == inputs(args, home, verify_package=True)[:2],
+                'submitted files changed during proof')
         if result['status'] == 'pass':
             require(revision() == result['revision'] and
                     digest(check_tree(args.tree) / 'rattle/build/rattle') == result['compiler_sha256'],
@@ -163,10 +241,10 @@ def run(args, home, *, external=None):
                       error=str(exc), next_action='Inspect inputs and retry. No prior success reused.')
     finally:
         signal.alarm(0)
-    result['seconds'] = round(monotonic()-start, 3)
-    task = json.loads(review_files(args.cli, args.unit)['task.json'])
+    result['seconds'] = round(monotonic() - start, 3)
+    task = json.loads(review_files(args.cli, args.unit)['task.json'] if is_m3 else review_tree['task.json'])
     task.update(review=token, submitted=result['submitted'], diagnostics=result.get('goals', []),
-                next_action=result['next_action'], run=run_id)
+                next_action=result.get('next_action', ''), run=run_id)
     save(folder / 'task.json', task)
     result['evidence'] = hashes(read_tree(folder))
     path = folder / 'decision.json'
@@ -180,18 +258,47 @@ def execute(args, home):
         return run(args, home)
     if args.command == 'report':
         return report(args, home)
-    review = review_files(args.cli, args.unit)
-    token = identity(review)
+    if m14.is_m3_unit(args.unit):
+        require(getattr(args, 'package_dir', None) is None, 'M3 fixture units do not take a PACKAGE path')
+        review = review_files(args.cli, args.unit)
+        token = identity(review)
+        if args.command == 'specify':
+            materialize(home / 'review', review)
+            status = 'draft'
+        else:
+            require(args.review == token and read_tree(home / 'review') == review, 'stale or incorrect review digest')
+            require(not (home / 'reviewed.json').exists(), 'already ported, preserve human edits')
+            materialize(home / 'candidate', scaffold(args.unit, args.example))
+            save(home / 'reviewed.json', dict(unit=args.unit, review=token))
+            status = 'example' if args.example else 'scaffold'
+        return dict(status=status, unit=args.unit, review=token, promotion='blocked', proof='not_run')
+
+    # M14 scaffold workflow
+    require(getattr(args, 'package_dir', None) is not None,
+            f'M14 {args.command} requires PACKAGE directory')
     if args.command == 'specify':
-        materialize(home / 'review', review)
-        status = 'draft'
-    else:
-        require(args.review == token and read_tree(home / 'review') == review, 'stale or incorrect review digest')
-        require(not (home / 'reviewed.json').exists(), 'already ported, preserve human edits')
-        materialize(home / 'candidate', scaffold(args.unit, args.example))
-        save(home / 'reviewed.json', dict(unit=args.unit, review=token))
-        status = 'example' if args.example else 'scaffold'
-    return dict(status=status, unit=args.unit, review=token, promotion='blocked', proof='not_run')
+        if args.freeze:
+            return m14.freeze(args.cli, home, args.package_dir, args.unit_raw,
+                              tree_path=args.tree, **_m14_opts(args))
+        return m14.draft(args.cli, home, args.package_dir, args.unit_raw, **_m14_opts(args))
+    # port
+    require(not args.example, '--example is only supported for M3 fixture units')
+    review_tree = read_tree(home / 'review')
+    feats = getattr(args, 'features', None)
+    no_def = getattr(args, 'no_default_features', False)
+    cli_opts = dict(
+        package_name=getattr(args, 'package_name', None),
+        explicit_features=(feats is not None) or no_def,
+        default_features=(feats is None) and (not no_def),
+        features=[f for f in feats.split(',') if f] if feats else [],
+    )
+    token, _ = m14.verify_review(args.cli, review_tree, expected_review=args.review,
+                                 package_dir=args.package_dir, cli_opts=cli_opts)
+    require(not (home / 'reviewed.json').exists(), 'already ported, preserve human edits')
+    materialize(home / 'candidate', m14.scaffold_template(review_tree))
+    save(home / 'reviewed.json', dict(unit=home.name, review=token))
+    return dict(status='scaffold', mode='scaffold', unit=home.name, review=token,
+                promotion='blocked', proof='not_run')
 
 
 def main():
@@ -206,9 +313,12 @@ def main():
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
     else:
         print(f"{args.unit}: {result['status']} (exploratory, promotion blocked)")
-        for key in ('review', 'run', 'proof', 'replay', 'category', 'error', 'next_action'):
+        for key in ('review', 'run', 'refute', 'refute_check', 'proof', 'replay', 'source_freshness',
+                    'category', 'error', 'next_action'):
             if key in result:
                 print(f'{key}: {result[key]}')
+        if result.get('spec_diff'):
+            print(result['spec_diff'])
         for goal in result.get('goals', []):
             print(f"{goal['file']}:{goal['line']} {goal['name']}: {goal['statement']}")
     return int(result['status'] == 'fail')

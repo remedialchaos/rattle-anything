@@ -3,7 +3,7 @@ use petgraph::{algo::kosaraju_scc, graph::DiGraph};
 use std::collections::VecDeque;
 
 #[derive(Serialize)]
-pub(super) struct Plan {
+pub(crate) struct Plan {
     proof_order: Vec<Group>,
     switch_order: Vec<String>,
     switch_cost_ns_per_second: Map<u64>,
@@ -51,7 +51,21 @@ fn load<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
     serde_json::from_slice(&data).map_err(|e| format!("{path}: {e}"))
 }
 
-fn changes(s: &Inventory, old: Inventory, engine: difference::Engine) -> Result<Changes, String> {
+#[derive(Deserialize)]
+struct Snapshot {
+    catalog_version: Option<u32>,
+    #[serde(flatten)]
+    inventory: Inventory,
+}
+
+fn changes(s: &Inventory, snap: Snapshot, engine: difference::Engine) -> Result<Changes, String> {
+    if snap.catalog_version != Some(CATALOG_VERSION) {
+        return Err(format!(
+            "incompatible snapshot: expected catalog_version {CATALOG_VERSION}, got {:?}; regenerate snapshot",
+            snap.catalog_version
+        ));
+    }
+    let old = snap.inventory;
     if old.schema != SCHEMA
         || old.package != s.package
         || old.target != s.target

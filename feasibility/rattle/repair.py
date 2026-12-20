@@ -168,3 +168,112 @@ def prove(args, home, folder, files, result, deadline, prior, root):
     require(result['record'].items() <= observed.items(), 'recording changed')
     result.update(replay='pass', observed=observed, status='pass', category='complete',
                   next_action='Inspect the frozen files and verdict. No caller change authorized.')
+
+
+def prove_scaffold(args, home, folder, review_tree, files, result, deadline, root):
+    """M14 full verification: hermetic Rust reference, witness check, protected refute proof,
+    full Bazel proof of `unit-<fn_name>`, and binary wire differential replay."""
+    import json
+    import scaffold
+
+    tree = check_tree(args.tree)
+    task = json.loads(review_tree['task.json'])
+    slug = task['unit']
+    fn_name = task['fn_name']
+    diag_symbol = f'unit-{fn_name}'
+    result.update(
+        mode='scaffold',
+        unit_key=task['unit_key'],
+        fn_name=fn_name,
+        upstream=PIN,
+        cli_sha256=task['cli_sha256'],
+        compiler_sha256=digest(tree / 'rattle/build/rattle'),
+        options=dict(attempts=args.attempts, seconds=args.seconds, repair=args.repair),
+        builds=[],
+        proof='not_run',
+        refute='not_run',
+        replay='not_run',
+    )
+    (folder / 'tree').write_text(str(tree))
+
+    # 1. Hermetic snapshot reference build (R1 + C1).
+    result['category'] = 'reference'
+    ref_bin, tc_meta = scaffold.build_reference_hermetic(args.cli, args.package_dir, review_tree, folder)
+    result['toolchain'] = tc_meta
+    result['rustc'] = tc_meta['rustc_version']
+
+    # 2. Witness verification + deterministic binary public corpus recording (B11 + B7).
+    result['record'] = scaffold.record_scaffold(args.cli, review_tree, ref_bin, folder)
+
+    # 3. Standalone protected refutation library proof (`→ ⊥`, R2 + C2).
+    result['category'] = 'contract'
+    refute_pkg = f'{slug}_refute'
+    refute_inputs = {
+        k: v for k, v in files.items()
+        if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(f'{refute_pkg}/')
+    }
+    if not scaffold._build_refute_library(root, folder, tree, refute_inputs, result, 'refute', deadline, refute_pkg):
+        result.update(
+            refute='fail',
+            proof='blocked',
+            category='contract',
+            next_action='Contract refutation proof failed: strengthen ensures or check witnesses in a fresh draft.',
+        )
+        return
+    result['refute'] = 'pass'
+
+    # 4. Probe build of candidate target (diagnostic symbol is `unit-<fn_name>` per Probe 5B).
+    result['category'] = 'tool'
+    scaffold.validate_candidate(args.cli, review_tree, files)
+    probe_inputs = {
+        k: v for k, v in files.items()
+        if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(f'{slug}/')
+    }
+    image = native_build(
+        root, folder, tree, probe_inputs, result, 'probe-1', deadline,
+        unit=diag_symbol, candidate=identity(files), package=slug,
+    )
+    if image is None:
+        failed = result['builds'][-1]
+        result.update(category=failed['category'], goals=failed['goals'], proof='fail')
+        result['next_action'] = (
+            'Inspect the reported proof goals and update candidate/src/unit.rt or candidate/proofs/.'
+            if failed['goals']
+            else 'Inspect the private build log and toolchain. Do not edit the contract.'
+        )
+        return
+
+    # 5. Freeze candidate under unique `frozen/<run>/` label and run final build.
+    result.update(category='final', proof='blocked', goals=[], frozen=hashes(files))
+    materialize(folder / 'frozen', files)
+    prefix = f"frozen/{result['run']}/"
+    final_inputs = {
+        (prefix + k if k.startswith(f'{slug}/') else k): v
+        for k, v in probe_inputs.items()
+    }
+    image = native_build(
+        root, folder, tree, final_inputs, result, 'final', deadline,
+        unit=diag_symbol, candidate=identity(files), package=prefix + slug,
+    )
+    if image is None:
+        failed = result['builds'][-1]
+        result.update(category=failed['category'], goals=failed['goals'], next_action='Inspect the final build log.')
+        return
+
+    program = folder / 'candidate'
+    program.write_bytes(image)
+    program.chmod(0o500)
+
+    # 6. Binary differential replay (public + 32 retired holdouts + negative probes + /dev/full).
+    result.update(proof='pass', replay='fail', category='replay')
+    observed = scaffold.compare_scaffold(
+        args.cli, review_tree, ref_bin, program, result['builds'][-1]['verdict_sha256'],
+        folder, home / 'retired',
+    )
+    result.update(
+        replay='pass',
+        observed=observed,
+        status='pass',
+        category='complete',
+        next_action='Inspect the frozen files and verdict. No caller change authorized.',
+    )

@@ -1,6 +1,6 @@
 //! Read-only, syntax-level analysis. No Cargo, git, rustc, build scripts or expansion.
 mod budget;
-mod catalog;
+pub(crate) mod catalog;
 mod difference;
 mod inspect;
 mod plan;
@@ -16,60 +16,85 @@ use std::{
 
 type Set = BTreeSet<String>;
 type Map<T> = BTreeMap<String, T>;
-const SCHEMA: &str = "rattle-anything/rust-v1";
-const PIN: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
+pub(crate) const SCHEMA: &str = "rattle-anything/rust-v1";
+pub(crate) const CATALOG_VERSION: u32 = 2;
+pub(crate) const PIN: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
 
-fn hash(bytes: impl AsRef<[u8]>) -> String {
+pub(crate) fn hash(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
-fn identity(data: &impl Serialize) -> String {
+pub(crate) fn identity(data: &impl Serialize) -> String {
     hash(serde_json::to_vec(data).expect("serializable inventory"))
 }
 
-#[derive(Serialize, Deserialize)]
-struct Unit {
-    file: String,
-    line: usize,
-    kind: String,
-    signature: String,
-    visibility: String,
-    exported: bool,
-    test: bool,
-    conditional: bool,
-    digest: String,
-    dependencies: Set,
-    tested_by: Set,
-    findings: BTreeSet<Finding>,
-    status: Status,
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Unit {
+    pub(crate) file: String,
+    pub(crate) line: usize,
+    pub(crate) kind: String,
+    pub(crate) signature: String,
+    pub(crate) visibility: String,
+    pub(crate) exported: bool,
+    pub(crate) test: bool,
+    pub(crate) conditional: bool,
+    pub(crate) digest: String,
+    pub(crate) dependencies: Set,
+    pub(crate) tested_by: Set,
+    pub(crate) findings: BTreeSet<Finding>,
+    pub(crate) status: Status,
 }
-#[derive(Serialize, Deserialize)]
-struct Inventory {
-    schema: String,
-    package: String,
-    edition: String,
-    target: String,
-    library: bool,
-    revision: String,
-    features: Set,
-    feature_id: String,
-    configuration: String,
-    files: Map<String>,
-    dependencies: Set,
-    modules: Map<String>,
-    issues: Map<BTreeSet<Finding>>,
-    units: Map<Unit>,
-    incomplete: bool,
+#[derive(Serialize, Deserialize, Clone)]
+pub(crate) struct Inventory {
+    pub(crate) schema: String,
+    pub(crate) package: String,
+    pub(crate) edition: String,
+    pub(crate) target: String,
+    pub(crate) library: bool,
+    pub(crate) revision: String,
+    pub(crate) features: Set,
+    pub(crate) feature_id: String,
+    pub(crate) configuration: String,
+    pub(crate) files: Map<String>,
+    pub(crate) dependencies: Set,
+    pub(crate) modules: Map<String>,
+    pub(crate) issues: Map<BTreeSet<Finding>>,
+    pub(crate) units: Map<Unit>,
+    pub(crate) incomplete: bool,
 }
 
 #[derive(Serialize)]
-struct Output {
+pub(crate) struct Output {
     #[serde(flatten)]
-    inventory: Inventory,
-    catalog_version: u32,
-    rattle_pin: &'static str,
-    catalog: BTreeMap<&'static str, catalog::Rule>,
+    pub(crate) inventory: Inventory,
+    pub(crate) catalog_version: u32,
+    pub(crate) rattle_pin: &'static str,
+    pub(crate) catalog: BTreeMap<&'static str, catalog::Rule>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    plan: Option<plan::Plan>,
+    pub(crate) plan: Option<plan::Plan>,
+}
+
+pub(crate) fn resolve_package(root: &Path, selected: Option<&str>) -> Result<PathBuf, String> {
+    source::resolve_package(root, selected)
+}
+
+pub(crate) fn scan_package(root: &Path, features: Set) -> Result<Inventory, String> {
+    source::scan(root, features)
+}
+
+pub(crate) fn build_plan_output(inventory: Inventory) -> Result<Output, String> {
+    let plan = plan::build(
+        &inventory,
+        None,
+        None,
+        difference::Engine::select(Some("rust"))?,
+    )?;
+    Ok(Output {
+        inventory,
+        catalog_version: CATALOG_VERSION,
+        rattle_pin: PIN,
+        catalog: catalog::catalog(),
+        plan: Some(plan),
+    })
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
@@ -155,7 +180,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let out = Output {
         inventory,
-        catalog_version: 1,
+        catalog_version: CATALOG_VERSION,
         rattle_pin: PIN,
         catalog: catalog::catalog(),
         plan,

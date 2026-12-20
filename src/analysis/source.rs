@@ -42,6 +42,9 @@ struct Scan<'a> {
     imports: Map<Map<String>>,
     calls: Map<inspect::Calls>,
     ambiguous: Set,
+    module_items: Map<Set>,
+    opaque_modules: Set,
+    no_implicit_prelude: bool,
 }
 
 fn expand_workspace_pattern(root: &Path, pattern: &str) -> Result<Vec<PathBuf>, String> {
@@ -288,6 +291,9 @@ pub(super) fn scan(root: &Path, features: Set) -> Result<Inventory, String> {
         imports: Map::new(),
         calls: Map::new(),
         ambiguous: Set::new(),
+        module_items: Map::new(),
+        opaque_modules: Set::new(),
+        no_implicit_prelude: false,
     };
     if let Some(script) = build {
         scan.issue(
@@ -329,7 +335,15 @@ pub(super) fn scan(root: &Path, features: Set) -> Result<Inventory, String> {
         public: library,
         conditional: false,
     })?;
-    inspect::resolve(&mut scan.inv, scan.calls, &scan.imports, &scan.ambiguous);
+    inspect::resolve(
+        &mut scan.inv,
+        scan.calls,
+        &scan.imports,
+        &scan.ambiguous,
+        &scan.module_items,
+        &scan.opaque_modules,
+        scan.no_implicit_prelude,
+    );
     scan.inv.configuration = identity(&scan.context);
     if scan.inv.incomplete && exists(root, Path::new("src"))? {
         // Hidden macro/cfg edges can reach Rust sources outside the parsed module tree.
@@ -415,6 +429,24 @@ fn conditional(attrs: &[Attribute]) -> bool {
         .any(|a| a.path().is_ident("cfg") || a.path().is_ident("cfg_attr"))
 }
 
+fn item_ident(item: &Item) -> Option<String> {
+    let ident = match item {
+        Item::Const(i) => &i.ident,
+        Item::Enum(i) => &i.ident,
+        Item::ExternCrate(i) => i.rename.as_ref().map(|(_, r)| r).unwrap_or(&i.ident),
+        Item::Fn(i) => &i.sig.ident,
+        Item::Mod(i) => &i.ident,
+        Item::Static(i) => &i.ident,
+        Item::Struct(i) => &i.ident,
+        Item::Trait(i) => &i.ident,
+        Item::TraitAlias(i) => &i.ident,
+        Item::Type(i) => &i.ident,
+        Item::Union(i) => &i.ident,
+        _ => return None,
+    };
+    Some(ident.to_string())
+}
+
 impl Scan<'_> {
     fn issue(&mut self, file: &str, line: usize, rule: &str, evidence: impl Into<String>) {
         self.inv.incomplete = true;
@@ -431,6 +463,9 @@ impl Scan<'_> {
         self.inv.files.insert(m.file.clone(), hash(&raw));
         for a in &ast.attrs {
             self.context.push(a.to_token_stream().to_string());
+            if a.path().is_ident("no_implicit_prelude") {
+                self.no_implicit_prelude = true;
+            }
         }
         if conditional(&ast.attrs) {
             m.conditional = true;
@@ -446,6 +481,12 @@ impl Scan<'_> {
         self.context.push(format!("{}@{}", m.name, m.file));
         for item in items {
             let line = item.span().start().line;
+            if let Some(ident) = item_ident(item) {
+                self.module_items
+                    .entry(m.name.clone())
+                    .or_default()
+                    .insert(ident);
+            }
             match item {
                 Item::Mod(module) => {
                     let id = module.ident.to_string();
@@ -465,6 +506,9 @@ impl Scan<'_> {
                     ));
                     for attr in &module.attrs {
                         self.context.push(attr.to_token_stream().to_string());
+                        if attr.path().is_ident("no_implicit_prelude") {
+                            self.opaque_modules.insert(child.name.clone());
+                        }
                     }
                     if child.conditional {
                         self.issue(&m.file, line, "cfg", format!("conditional {}", child.name));
@@ -566,6 +610,7 @@ impl Scan<'_> {
                                 || conditional(&u.attrs)
                                 || !imports(&u.tree, "", map)
                             {
+                                self.opaque_modules.insert(m.name.clone());
                                 self.issue(
                                     &m.file,
                                     line,
@@ -575,6 +620,7 @@ impl Scan<'_> {
                             }
                         }
                         Item::Macro(_) => {
+                            self.opaque_modules.insert(m.name.clone());
                             self.issue(&m.file, line, "macro", "item macro not expanded")
                         }
                         Item::ForeignMod(_) => {
