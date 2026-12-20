@@ -10,11 +10,12 @@ from uuid import uuid4
 # Started with -I -S. Never search the inspected source directory for modules.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from calendar_port import CALENDAR
+from js_leap_port import JS_LEAP
 from kit import evaluate
 from native import workspace
 from demo import save
 
-PORTS = {CALENDAR.key: CALENDAR}
+PORTS = {CALENDAR.key: CALENDAR, JS_LEAP.key: JS_LEAP}
 
 
 def parse():

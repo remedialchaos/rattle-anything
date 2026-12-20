@@ -14,9 +14,9 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   interfaces --json
   migrate-recording PUBLIC.json --json
   analyze PACKAGE [--package NAME] [--features A,B] [--json]
-  adapter analyze python-calendar SOURCE [--json]
-  adapter record python-calendar SOURCE --work PATH [--json]
-  adapter qualify python-calendar SOURCE --work PATH --tree PATH [--json]
+  adapter analyze python-calendar|js-leap SOURCE [--json]
+  adapter record python-calendar|js-leap SOURCE --work PATH [--json]
+  adapter qualify python-calendar|js-leap SOURCE --work PATH --tree PATH [--json]
   plan PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json [--engine rust|shadow|rattle]] [--routes METRICS.json] [--json]
   harness PACKAGE [--package NAME] --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
   new DIRECTORY --requirements FILE [--tree PATH --work PATH] [--json]
