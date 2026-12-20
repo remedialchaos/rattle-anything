@@ -445,7 +445,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | --- | --- | --- |
 | [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Passed locally (2026-12-20) |
 | [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Passed locally (2026-12-20) |
-| [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Planned |
+| [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Passed locally (2026-12-20) |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Planned |
 | [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Planned |
 | [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Planned |
@@ -489,6 +489,15 @@ Start with M10's forgery test: change an observation, recompute every local dige
 2. Either port the core `assist`/`mcp` orchestration into Rust or bundle/install versioned helper assets into a relocatable data directory (`$XDG_DATA_HOME/rattle-anything` or sibling `share/rattle-anything`) verified by digest.
 
 **Pass:** copying `rattle-anything` (plus its installed sibling assets/workers) into a clean temporary prefix with the source checkout moved or removed passes `doctor`, `plan`, `diff`, `assist`, `mcp`, and `adapter analyze`.
+
+**Local result (2026-12-20):** Passed locally with zero `CARGO_MANIFEST_DIR` lookups anywhere in `src/`, zero `unsafe` code, and unchanged `Cargo.lock` (`sha2 = "0.10"` reused in `[build-dependencies]`):
+1. **Compile-time digest-pinned asset bundle (`build.rs`, `src/assets.rs`, `rattle-anything/assets-v1`):** bundles the 65 curated runtime helper files plus canonical `bundle-manifest.json` (66 files, ~257 KiB), computes deterministic `cli_source_digest` + `bundle_digest` (`bundle:<sha256>` revision identity in `demo.revision()`), adds `assets install DIR` / `assets verify [DIR]` CLI commands, extends `doctor` with read-only `helper-assets` check + `assets_bundle`/`assets_source` metadata, isolates all `python3` launches (including `doctor`) with `-I -S -B`, defaults `js-leap`/`go-leap`/`c-leap` optional `[SOURCE]` to their bundled canonical fixtures while preserving `test_only_canonical_source`, and updates `feasibility/qualification/host.py` (`cargo check --offline --locked --features research` verified).
+2. **End-to-end relocation & fail-closed verification (`tests/check-relocatable.py --require-worker --delete-checkout`):**
+   - **Mode A (installed prefix + `PYTHONPATH` traps):** `assets install`/`verify`, `doctor`, `plan` (syntax, `--since`, `--routes`, `--metadata`), `diff`, `specify`/`port`/`assist`/`recheck`, `mcp`, all 4 `adapter analyze` + `adapter record`, `record`/`report`/`migrate-recording`, `new`/`audit`/`strengthen`, and `bench` all pass with `sitecustomize.py`/`json.py`/`demo.py` traps on `PYTHONPATH`.
+   - **Mode B (embedded, cached, ephemeral minimal-env, user namespace):** `doctor` stays read-only (`embedded` -> `cached` after execution), minimal-env ephemeral `.exec()` `runpy` bootstrap preserves `SIGTERM` and cleans up its guard dir, `HOME=/dev/null` (`ENOTDIR`) and read-only cache staging (`EROFS`) fall through cleanly, and `unshare -U` user namespace passes `doctor` and `record`.
+   - **Mode C & Mode D (symlinked launcher + 10 negative controls):** `current_exe()`-only resolution behaves identically via absolute path and `PATH`; 1-byte tamper, extra file (`json.py`), extra dir (`__pycache__`), symlink, hardlink (`nlink=2`), group/world-writable (`0664`/`0666`), bad `RATTLE_ANYTHING_DATA_DIR`, tampered cache, git-mode dirty `build.rs`/`tests/check-self.py`/planted manifest, and missing `RATTLE_ANYTHING_BUNDLE_DIGEST` all fail closed.
+   - **Mode E (deleted-checkout proof):** built from a disposable clone into a separate target dir, installed into a clean prefix with sibling `rattle-difference`/`rattle-budget`, deleted both the disposable source checkout and target dir, and passed the full command matrix.
+3. **Regression parity:** `cargo test --offline --locked` (21/21), `tests/check-self.py` (84 byte-identical syntax cases + 5 metadata oracle cases vs `025096b`), `tests/check-metadata.py --require-worker`, and all 20 standalone offline Python suites passed.
 
 ### M17. Generalized non-Rust source adapters
 
