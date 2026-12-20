@@ -4,7 +4,7 @@
 
 The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. The [M5 workflow](M5.md) accepts proposals from a person, agent or local MCP client and independently checks the frozen edit. The [M6 rehearsal](M6.md) switches a private process caller twice and checks rollback against candidate-written state. The [M7 adapter kit](M7.md) demonstrates a pinned CPython function through the same proof engine. The [M8 research build](M8.md) compares snapshot digests in Rattle and retains explicit Rust rollback. The [M9 source candidate](M9.md) packages those workflows with versioned interfaces and a read-only M8 importer. Independently protected approvals and production switching remain open.
 
-[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [M10–M13 production proposal](#production-qualification-proposal) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
+[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [M10–M13 production cutover](#production-qualification-proposal) · [Post-0.1.0 roadmap (M14–M19)](#post-010-roadmap-m14m19) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
 ## Scope and sequencing
 
@@ -436,6 +436,76 @@ The numbers below are **proposed pilot thresholds**, not measurements. Freeze th
 ### Production work order
 
 Start with M10's forgery test: change an observation, recompute every local digest and show that the protected verifier derives its decision from independently approved inputs. In parallel, draft the M11 record contract and identify the M12 workload owner and data permissions. The protected verifier must exist before its results count. M11 fixes the image before private M12 replay. M13 staging can be designed early, but live routing requires M12 acceptance and separate authorization.
+
+## Post-0.1.0 roadmap (M14–M19)
+
+`v0.1.0` delivered the core proof-and-replay loop, Cargo workspace planning, two proved self-migrated Rattle workers (`rattle-difference`, `rattle-budget`), multi-client M5 assistance, and all four M7 adapter waves. The next six milestones turn `rattle-anything` from a verified fixed-template prototype into a general day-to-day Rust-to-Rattle engineering tool.
+
+| Milestone | Focus | Status |
+| --- | --- | --- |
+| [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Planned |
+| [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Planned |
+| [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Planned |
+| [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Planned |
+| [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Planned |
+| [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Planned |
+
+### M14. General Rust-to-Rattle scaffolding
+
+**Owner:** Rattle target and planner. **Depends on:** M2 workspace planning, M3 exchange contract. **Output:** `port --unit <pkg::mod::fn>` for arbitrary `Supported` Rust functions (scalars, fixed-width slices, `Option`, `Result`).
+
+1. Read the unit's signature, module path, and findings from `plan` without modifying the target repository.
+2. Emit a compilable external Rattle Bazel project (`BUILD.bazel`, `proofs/Lib.antt`, `src/main.rt`) containing the `#[total]` signature, placeholder `ensures`, `// BEGIN implementation` markers, and a typed little-endian wire driver.
+3. Generate a matching Rust differential reference harness and plug the scaffold directly into `assist`, `mcp`, and `recheck` so a human or any M5-qualified agent can fill in the body and invariants without hand-authoring boilerplate.
+
+**Pass:** two distinct real `Supported` functions from external Rust repositories scaffold, compile, prove, fail an injected negative mutation, and pass differential replay through `assist`/`recheck` with zero hand-written Bazel or driver glue.
+
+### M15. Opt-in type-resolved Rust analysis
+
+**Owner:** Rust source adapter. **Depends on:** M2 syntax analyzer. **Output:** `analyze`/`plan --metadata` mode for trusted workspaces.
+
+1. Keep the default `analyze`/`plan` strictly zero-execution and syntax-only.
+2. Add an explicit opt-in `--metadata` mode (invoking `cargo metadata` / type resolution only when explicitly requested on a trusted checkout) to resolve trait impls, type aliases, glob imports, and cross-crate workspace edges.
+3. Reduce false `incomplete` package-wide invalidation on real multi-crate workspaces while preserving fail-closed widening whenever unresolved macros or dynamic dispatch remain.
+
+**Pass:** `--metadata` resolves previously unknown edges on a real multi-crate workspace without running build scripts during default mode, narrows invalidation to affected callers, and still widens on unresolved dynamic dispatch.
+
+### M16. Self-contained relocatable CLI
+
+**Owner:** CLI and release engineering. **Depends on:** `0.1.0` unified CLI. **Output:** an installed `rattle-anything` binary that runs without the original source checkout.
+
+1. Eliminate hardcoded `env!("CARGO_MANIFEST_DIR")` lookups for `adapter`, `assist`, `recheck`, `mcp`, `bench`, `new`, `audit`, `strengthen`, and `repair`.
+2. Either port the core `assist`/`mcp` orchestration into Rust or bundle/install versioned helper assets into a relocatable data directory (`$XDG_DATA_HOME/rattle-anything` or sibling `share/rattle-anything`) verified by digest.
+
+**Pass:** copying `rattle-anything` (plus its installed sibling assets/workers) into a clean temporary prefix with the source checkout moved or removed passes `doctor`, `plan`, `diff`, `assist`, `mcp`, and `adapter analyze`.
+
+### M17. Generalized non-Rust source adapters
+
+**Owner:** adapter maintainers. **Depends on:** M7 adapter kit, M14 scaffolding. **Output:** at least one non-Rust adapter (Python or C) supporting arbitrary user-supplied pure scalar/slice functions.
+
+1. Extend `adapter analyze` and `adapter record` to discover a named pure function in a user-supplied source file (instead of rejecting any digest outside a single pinned fixture), enforcing explicit type/effect allowlists and rejecting side effects, imports, or coercion.
+2. Generate the reference runner, wire encoder, and Rattle scaffold dynamically while keeping `kit.py` proof acceptance rules unchanged.
+
+**Pass:** two distinct user-supplied pure functions in that language analyze, record deterministically, prove in Rattle, reject a false contract, and pass fresh holdout replay without editing adapter code.
+
+### M18. Proof library and automated repair loop
+
+**Owner:** proof engineering. **Depends on:** M3 proof library (`range.antt`), M5 `assist`/`mcp`, M14. **Output:** reusable `.antt` lemma library and closed-loop goal-directed repair.
+
+1. Expand `feasibility/rattle/proof_lib/` with reusable, tested lemmas covering signed/unsigned range bounds, checked arithmetic, slice prefix/suffix invariants, ASCII/UTF-8 byte predicates, and `Option`/`Result` combinators, each with an applicability note and a near-miss negative test.
+2. Wire `prove --repair` to emit structured open-goal packets through `assist`/`mcp`, enforce attempt/time budgets, and reject contract weakening, axiom additions, or proof skipping automatically.
+
+**Pass:** an intentionally broken invariant on a non-tutorial unit is diagnosed as a structured goal packet, repaired through `assist`/`mcp` within the attempt budget without touching the contract, and verified by a clean full rebuild.
+
+### M19. CI, `doctor` worker checks, and installer
+
+**Owner:** release engineering. **Depends on:** `0.1.0` CLI cutover. **Output:** automated GitHub Actions CI, `doctor` worker digest verification, and `scripts/install.sh`.
+
+1. Add a GitHub Actions workflow running `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the offline Python suites (`check-analysis`, `check-interfaces`, `check-adapters`, `check-qualification`, `check-dist`, and language adapter tests) on push and pull requests.
+2. Extend `rattle-anything doctor` to verify the presence and pinned SHA-256 digests of sibling `rattle-difference` and `rattle-budget` binaries, reporting actionable remediation when missing or mismatched.
+3. Add a deterministic, non-destructive install script that builds and installs `rattle-anything` alongside verified sibling workers into a chosen prefix (`~/.local/bin` by default).
+
+**Pass:** CI runs green on a clean runner, `doctor` distinguishes healthy vs. missing/tampered sibling workers, and the installer deploys a working prefix verified by a live `plan --since` and `plan --routes` smoke check.
 
 ## First work queue
 
