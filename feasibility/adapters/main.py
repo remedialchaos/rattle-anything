@@ -9,6 +9,7 @@ from uuid import uuid4
 
 # Started with -I -S. Never search the inspected source directory for modules.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from c_leap_port import C_LEAP
 from calendar_port import CALENDAR
 from go_leap_port import GO_LEAP
 from js_leap_port import JS_LEAP
@@ -16,7 +17,7 @@ from kit import evaluate
 from native import workspace
 from demo import save
 
-PORTS = {CALENDAR.key: CALENDAR, JS_LEAP.key: JS_LEAP, GO_LEAP.key: GO_LEAP}
+PORTS = {CALENDAR.key: CALENDAR, JS_LEAP.key: JS_LEAP, GO_LEAP.key: GO_LEAP, C_LEAP.key: C_LEAP}
 
 
 def parse():
