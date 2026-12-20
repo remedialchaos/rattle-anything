@@ -13,12 +13,12 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   --version
   interfaces --json
   migrate-recording PUBLIC.json --json
-  analyze PACKAGE [--features A,B] [--json]
+  analyze PACKAGE [--package NAME] [--features A,B] [--json]
   adapter analyze python-calendar SOURCE [--json]
   adapter record python-calendar SOURCE --work PATH [--json]
   adapter qualify python-calendar SOURCE --work PATH --tree PATH [--json]
-  plan PACKAGE [--features A,B] [--since SNAPSHOT.json [--engine rust|shadow|rattle]] [--routes METRICS.json] [--json]
-  harness PACKAGE --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
+  plan PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json [--engine rust|shadow|rattle]] [--routes METRICS.json] [--json]
+  harness PACKAGE [--package NAME] --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
   new DIRECTORY --requirements FILE [--tree PATH --work PATH] [--json]
   audit DIRECTORY [--symbol TARGET::FUNCTION] [--tree PATH --work PATH] [--json]
   strengthen DIRECTORY [--max-input BYTE] [--tree PATH --work PATH] [--json]

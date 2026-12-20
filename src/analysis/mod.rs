@@ -86,7 +86,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 json = true;
                 continue;
             }
-            (_, "--features")
+            (_, "--features" | "--package")
             | ("plan", "--since" | "--routes" | "--engine")
             | ("harness", "--unit" | "--seed" | "--holdout") => {}
             _ => return Err(format!("unexpected option: {flag}")),
@@ -108,7 +108,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if features.contains("") {
         return Err("empty feature".into());
     }
-    let inventory = source::scan(Path::new(path), features)?;
+    let package_root = source::resolve_package(Path::new(path), options.get("--package").copied())?;
+    let inventory = source::scan(&package_root, features)?;
     if command == "harness" {
         let key = *options
             .get("--unit")
