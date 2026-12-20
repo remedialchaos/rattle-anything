@@ -276,7 +276,7 @@ Validate every patch against the frozen tree before executing build steps. Rejec
 
 **Pass:** a manual run, an actual agent run and an MCP client produce the same decision for the same frozen candidate. A forged observation with matching local digests cannot influence the protected rerun, malicious or malformed patches are rejected, cancellation preserves prior evidence and removing agent access still leaves the core workflow usable. Claim individual client support only after its own real round trip.
 
-**Local result:** [M5 walkthrough and qualification](M5.md#local-acceptance). Manual, Jcode skill and Jcode stdio MCP submissions yielded identical frozen source and the same exploratory decision on three independent M3 checks. The protected reruns ignored self-consistent fabricated observations. The custom command trial used explicit isolation. Other clients are not qualified. No production approval is implied.
+**Local result:** [M5 walkthrough and qualification](M5.md#local-acceptance). Manual, Jcode (skill + stdio MCP), Antigravity (`agy 1.6.1`), Claude Code (`2.1.353`, strict stdio MCP), Codex (`0.179.0`), OpenCode (`v2.6.5`), and isolated Bubblewrap command submissions all yielded identical frozen candidate source (`e6edd1ba…`) and matching exploratory decisions (`proof: pass`, `replay: pass`, 256/256, `promotion: blocked`). Protected reruns ignored self-consistent fabricated observations. Other untested agents and MCP clients remain unqualified. No production approval is implied.
 
 ### M6. Migrate a complete application reversibly
 
