@@ -58,9 +58,21 @@ def check(binary: Path, seed: bytes) -> dict:
     for data in malformed:
         run(data, b'', 2)
 
+    dev_full = Path('/dev/full')
+    if not dev_full.exists():
+        raise ValueError('/dev/full required for write-error check')
+    with dev_full.open('wb') as sink:
+        err = subprocess.run([executable], input=batch[:128], stdout=sink,
+                             stderr=subprocess.PIPE, timeout=10)
+    if err.returncode != 1 or err.stderr:
+        raise ValueError(
+            f"{binary}: write-error check: exit {err.returncode} (expected 1), "
+            f"stderr={err.stderr[:160]!r}"
+        )
+
     timings = {}
     for data, output in (encode(rows[:1]), (batch, expected)):
         samples = [run(data, output) for _ in range(11)]
         timings[str(len(output))] = {'elapsed_ns': samples, 'median_ns': median(samples)}
     return {'position_values': probes, 'edge_rows': len(edges), 'seeded_rows': len(rows), 'multi_batch_rows': 8193,
-            'malformed_lengths': list(map(len, malformed)), 'roundtrip': timings}
+            'malformed_lengths': list(map(len, malformed)), 'write_error_exit': err.returncode, 'roundtrip': timings}

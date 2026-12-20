@@ -7,10 +7,13 @@ import time
 import sqlite3
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'feasibility' / d) for d in ('qualification', 'self')]
 from checks import budget, check_m1, digest
+import decision
+import record
 import wire
 from authority import Ledger
 from checks import LEVELS, evaluate
@@ -147,18 +150,176 @@ class Controls(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, error):
                 evaluate(rows if count else rows[:-1])
 
+    def test_checks_malformed_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def ssl(*args, data=None):
+                subprocess.run(['openssl', *args], check=True, input=data, capture_output=True)
+
+            def key(name):
+                path = tmp + '/' + name
+                ssl('genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256', '-out', path)
+                ssl('pkey', '-in', path, '-pubout', '-out', path + '.pub')
+                return path
+
+            reviewer, operator = key('reviewer'), key('operator')
+            manifest = b'frozen inputs'
+            images = dict(byte_image='a'*64, sequence_image='b'*64)
+
+            def sign_raw(key, doc):
+                raw = json.dumps(doc, sort_keys=True, separators=(',', ':')).encode()
+                sig = tmp + '/' + digest(raw)
+                ssl('dgst', '-sha256', '-sign', key, '-out', sig, data=raw)
+                return raw, sig
+
+            base_ap = dict(role='approval', release=digest(manifest), attempt='a', issued=1, expires=10, **images)
+            approval = sign_raw(reviewer, base_ap)
+            obs = dict(proofs=2, byte=256, public=86, fresh=32, overlong_refused=True, controls=22)
+            base_runs = [dict(**images, observed=obs, retired_batch=c*64) for c in 'cd']
+            base_rc = dict(role='receipt', release=digest(manifest), attempt='a', issued=1, expires=10,
+                           approval=digest(approval[0]), runs=base_runs)
+            receipt = sign_raw(operator, base_rc)
+            common = dict(manifest=manifest, attempt='a', now=2, revoked=set(),
+                          reviewer=reviewer+'.pub', operator=operator+'.pub',
+                          approval=approval, receipt=receipt)
+            check_m1(**common)
+            # Non-int clock, missing keys, non-dict doc, and non-str hex fields must raise ValueError.
+            with self.assertRaisesRegex(ValueError, 'clock'):
+                check_m1(**(common | dict(now='2')))
+            for bad_rc in [
+                ['not-a-dict'],
+                {k: v for k, v in base_rc.items() if k != 'approval'},
+                base_rc | dict(runs=['not-a-dict', base_runs[1]]),
+                base_rc | dict(runs=[base_runs[0] | dict(byte_image=123), base_runs[1]]),
+                base_rc | dict(runs=[{k: v for k, v in base_runs[0].items() if k != 'observed'}, base_runs[1]]),
+            ]:
+                with self.assertRaises(ValueError):
+                    check_m1(**(common | dict(receipt=sign_raw(operator, bad_rc))))
+            with self.assertRaisesRegex(ValueError, 'deadline'):
+                budget([(1, 1, 1, 1)] * 100, True)
+            with self.assertRaisesRegex(ValueError, 'sample'):
+                budget(['not-a-row'] * 100, 10**9)
+
+    def test_record_controls_and_mutations(self):
+        files = record.read_tree(record.HERE / 'difference')
+        record.reviewed(files, record.COMPILER, 'L5')
+        with self.assertRaisesRegex(ValueError, 'unreviewed'):
+            record.reviewed(files, '0'*64, 'L5')
+        with self.assertRaisesRegex(ValueError, 'unreviewed'):
+            record.reviewed(files, record.COMPILER, 'L4')
+        muts = list(record.mutations(files))
+        self.assertEqual([m[0] for m in muts],
+                         ['false_claim', 'measure', 'invariant', 'first', 'last', 'sticky'])
+        for _, mutated, goal in muts:
+            self.assertNotEqual(mutated, files)
+            self.assertTrue(goal)
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / 'image'
+            fake.write_bytes(b'wrong')
+            with self.assertRaisesRegex(ValueError, 'image drift'):
+                record.controls(files, fake)
+            with mock.patch.object(record, 'digest', return_value=record.IMAGE):
+                res = record.controls(files, fake)
+            self.assertEqual(set(res), {'redirect', 'omit', 'skip', 'contract', 'reset',
+                                        'import', 'build', 'compiler', 'policy'})
+
+    def test_decision_assess(self):
+        files = record.read_tree(record.HERE / 'difference')
+        run_id = '0' * 32
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / ('record-' + run_id)
+            folder.mkdir()
+
+            def write_tree(dest, mapping):
+                for rel, data in mapping.items():
+                    p = dest / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(data)
+
+            builds = []
+            for name, inputs, goal in record.mutations(files):
+                write_tree(folder / name, inputs)
+                log = folder / (name + '.log')
+                log.write_text(f'obligation {goal} failed\n')
+                target = f'//adapter/{run_id}/{name}/difference:difference'
+                argv = decision.invocation(target)
+                argv.insert(1, '--ignore_all_rc_files')
+                argv.insert(-1, '--override_module=rattle=$TREE/rattle')
+                builds.append(dict(stage=name, exit=1, target=target, argv=argv,
+                                   inputs=record.hashes(inputs), log_sha256=record.digest(log)))
+
+            write_tree(folder / 'final', files)
+            final_target = f'//adapter/{run_id}/final/difference:difference'
+            final_argv = decision.invocation(final_target)
+            final_argv.insert(1, '--ignore_all_rc_files')
+            final_argv.insert(-1, '--override_module=rattle=$TREE/rattle')
+            final_log = folder / 'final.log'
+            final_log.write_text(f'Target {final_target} up-to-date:\nINFO: Build completed successfully, 10 total actions\n')
+            image = folder / 'final.bin'
+            image.write_bytes(b'synthetic-final-image')
+            image.chmod(0o500)
+            builds.append(dict(stage='final', exit=0, target=final_target, argv=final_argv,
+                               inputs=record.FILES, candidate='c'*64,
+                               theorem_sha256=decision.THEOREM,
+                               log_sha256=record.digest(final_log),
+                               verdict_sha256=decision.IMAGE))
+            report_data = dict(run=run_id, builds=builds, compiler_sha256=record.COMPILER,
+                               upstream=record.PIN, promotion='blocked',
+                               status='local checks passed', requested='L5',
+                               symbols=decision.SYMBOLS)
+            report_path = folder / 'report.json'
+            report_path.write_text(json.dumps(report_data))
+
+            def fake_diagnose(_sym, _code, text):
+                return 'obligation', [dict(name=text.split()[1])]
+
+            real_digest = record.digest
+
+            def fake_digest(path):
+                return decision.IMAGE if path == image else real_digest(path)
+
+            with mock.patch.object(decision, 'diagnose', side_effect=fake_diagnose), \
+                 mock.patch.object(decision, 'digest', side_effect=fake_digest), \
+                 mock.patch.object(record, 'digest', side_effect=fake_digest), \
+                 mock.patch.object(decision, 'replay', return_value={'position_values': 16384}):
+                out = decision.assess(folder)
+                self.assertEqual(out['symbols']['different']['missing'], ['recorded', 'trust', 'review'])
+                out_rec = decision.assess(folder, host_recorded=True)
+                self.assertEqual(out_rec['symbols']['different']['missing'], ['trust', 'review'])
+
+                # Tampering symbols, final.log, theorem_sha256, or argv must fail.
+                report_path.write_text(json.dumps(report_data | dict(symbols={'different': 'required'})))
+                with self.assertRaisesRegex(ValueError, 'symbol scope'):
+                    decision.assess(folder)
+
+                report_path.write_text(json.dumps(report_data))
+                final_log.write_text('INFO: Build failed\n')
+                bad_builds = [dict(b) for b in builds]
+                bad_builds[-1]['log_sha256'] = record.digest(final_log)
+                report_path.write_text(json.dumps(report_data | dict(builds=bad_builds)))
+                with self.assertRaisesRegex(ValueError, 'incomplete final log'):
+                    decision.assess(folder)
+
     def test_wire(self):
         with tempfile.TemporaryDirectory() as tmp:
             worker = Path(tmp) / 'worker'
             source = '''#!/usr/bin/env python3
-import sys
+import os, sys
 b = sys.stdin.buffer.read()
 if len(b)%128: sys.exit(2)
-sys.stdout.buffer.write(bytes(b[i:i+64]!=b[i+64:i+128] for i in range(0,len(b),128)))
+out = bytes(b[i:i+64]!=b[i+64:i+128] for i in range(0,len(b),128))
+try:
+    os.write(1, out)
+except OSError:
+    sys.exit(1)
 '''
             worker.write_text(source)
             worker.chmod(0o700)
-            self.assertEqual(wire.check(worker, b'test')['position_values'], 16384)
+            res = wire.check(worker, b'test')
+            self.assertEqual(res['position_values'], 16384)
+            self.assertEqual(res['write_error_exit'], 1)
+            worker.write_text(source.replace('sys.exit(1)', 'sys.exit(0)'))
+            with self.assertRaisesRegex(ValueError, 'write-error check'):
+                wire.check(worker, b'test')
             worker.write_text(source.replace('b[i:i+64]!=', '(b[i+64] != 17 or b[i]!=0) and b[i:i+64]!='))
             with self.assertRaisesRegex(ValueError, '65536 input bytes'):
                 wire.check(worker, b'test')

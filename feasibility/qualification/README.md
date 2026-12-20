@@ -72,6 +72,8 @@ The test uses throwaway keys, not independent identities.
 # Use the host Rust environment with locked Cargo dependencies available offline.
 python3 -B feasibility/qualification/decision.py "$RECORD"
 python3 -B feasibility/qualification/host.py "$REF" "$RECORD/final.bin" "$NEW_SCRATCH"
+# After host.py passes the 84 Rust snapshot cases, record host replay completion:
+python3 -B feasibility/qualification/decision.py --recorded "$RECORD"
 ```
 
 The single target contains one total function, `different`, and an unproved
@@ -82,6 +84,10 @@ strictly decreasing the length of `left`. Empty suffixes imply equality. This
 covers all 64 positions without an accumulator to reset. The theorem is about
 slice contents, not reading, splitting, ordering, process behavior, allocation,
 compiler correctness, Rust graph traversal or the caller. Those are tested.
+`main` reads stdin in 128-byte records (64-byte old digest + 64-byte new digest),
+emits one `0`/`1` byte per record to stdout, exits `2` with no stdout on any
+non-multiple-of-128 truncation, and exits `1` on stdin/stdout I/O errors.
+`difference/src/main.rt` is kept byte-identical to its pinned proof digest.
 
 `record.py` pins the complete four-file input, proof rule, auto tactic,
 compiler and verdict. It requires named `different` obligations for the false
