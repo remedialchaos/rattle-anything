@@ -1,0 +1,13 @@
+-- Reusable closed-interval specification for bounded signed integer range predicates.
+-- Consumers: pi_schema_range (k_in_range).
+-- Applicability: signed integers mapped into ℤ with lo ≤ℤ hi.
+-- Near-miss: half-open intervals [lo, hi) or floating-point NaN comparisons must not use this lemma.
+
+mod specs where
+
+from Prim.Native.Int use ℤ, ◌≤ℤ◌
+from std.Bool use Bool, true, false
+
+pub in_closed_range : (lo : ℤ) → (hi : ℤ) → (x : ℤ) → Bool
+in_closed_range lo hi x =
+  if lo ≤ℤ x then (if x ≤ℤ hi then true else false) else false

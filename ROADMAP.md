@@ -458,6 +458,8 @@ Run 04 → 08a independently of 01 → 02 → 03 → 03b. The verified path join
 
 At that point, select the first real Rust module from observed repositories. Publish why it was chosen, the estimated manual proof effort, and which unsupported features would prevent a complete migration. Defer broad adapter work until the Rust path is repeatable.
 
+**Real-module milestone (2026-12-19):** [pi-rs-schema::value::k_in_range](feasibility/rattle/pi_schema_range/README.md) (discovered via `rattle-anything plan --package pi-rs-schema`) and reusable closed-interval specification [range.antt](feasibility/rattle/proof_lib/range.antt) proved automatically with `#[total]` (`e0ad521e…`, negative control rejected at `returns-clause-in_bounds`, 337/337 `i32` pairs matched).
+
 ## Release checks
 
 ### Test strategy

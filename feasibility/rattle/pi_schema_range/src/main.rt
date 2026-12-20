@@ -1,0 +1,48 @@
+use std::io::{self, Read};
+
+// Real Rust function discovered by `rattle-anything plan` in pi-rs-schema::value:
+//   fn k_in_range(n: i32, count: i32) -> bool { count <= n && n <= 21 }
+#[total]
+fn k_in_range(n: i32, count: i32) -> bool
+    ensures in_bounds { count ≤ℤ n → n ≤ℤ pos 21 → result ≡ true }
+    ensures below { n <ℤ count → result ≡ false }
+    ensures above { pos 21 <ℤ n → result ≡ false }
+{
+    count <= n && n <= 21
+}
+
+#[total]
+fn read_i32_le(bytes: &[u8]) -> i32 {
+    if let [b0, b1, b2, b3] = bytes {
+        let low: i32 = (*b0 as i32)
+            + (*b1 as i32) * 256
+            + (*b2 as i32) * 65536
+            + ((*b3 % 128) as i32) * 16777216;
+        if *b3 >= 128 {
+            (low - 2147483647) - 1
+        } else {
+            low
+        }
+    } else {
+        0
+    }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut input = Vec::new();
+    if io::stdin().read_to_end(&mut input).is_err() { return 1; }
+    let mut data = input.as_slice();
+    let mut out = Vec::new();
+    while data.len() >= 8 {
+        let (row, next) = data.split_at(8);
+        let (n_bytes, count_bytes) = row.split_at(4);
+        out.push(if k_in_range(read_i32_le(n_bytes), read_i32_le(count_bytes)) { 1 } else { 0 });
+        data = next;
+    }
+    if data.len() != 0 { return 2; }
+    match io::write_all(1, out.as_slice()) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}
