@@ -444,7 +444,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | Milestone | Focus | Status |
 | --- | --- | --- |
 | [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Passed locally (2026-12-20) |
-| [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Planned |
+| [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Passed locally (2026-12-20) |
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Planned |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Planned |
 | [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Planned |
@@ -473,6 +473,13 @@ Start with M10's forgery test: change an observation, recompute every local dige
 3. Reduce false `incomplete` package-wide invalidation on real multi-crate workspaces while preserving fail-closed widening whenever unresolved macros or dynamic dispatch remain.
 
 **Pass:** `--metadata` resolves previously unknown edges on a real multi-crate workspace without running build scripts during default mode, narrows invalidation to affected callers, and still widens on unresolved dynamic dispatch.
+
+**Local result (2026-12-20):** Passed locally with `catalog_version` bumped to `3` (closing four default-mode non-body `const` soundness gaps: const patterns, turbofish const generic args, array lengths, and enum discriminants) and byte-identical syntax-mode JSON output verified against the `catalog_version = 3` baseline (`tests/check-self.py`: 84 syntax byte-parity cases + 5 metadata oracle cases):
+1. **Tier 1 multi-crate fixture (`tests/fixtures/workspace`, `tests/check-metadata.py --require-worker`):** default mode runs with `PATH=/nonexistent` and zero workspace writes; `--metadata` leaves the workspace unchanged, matches `cargo tree -p app-lib -e normal` features, resolves cross-crate renamed deps, custom `[lib] name`, glob imports, chained type aliases, trait defaults, and UFCS calls with `incomplete=false` (`scope=callers`), reports unanalyzed workspace dependents, enforces pre-flight config/toolchain/symlink guards (`RUSTUP_AUTO_INSTALL=0`, private `0o700` `CARGO_TARGET_DIR`, repo `include`/`rustc-wrapper`/`toolchain.path` refusal, `$CARGO_HOME` exemption), passes all soundness negative controls (including dynamic dispatch `callers_and_uncertain` and `impl Drop` widening), and matches `--engine rust`/`shadow`/`rattle`.
+2. **Tier 2 real workspaces (`tests/check-metadata.py --tier2` on isolated copies):**
+   - `qmd-rs` (`--package qmd-rs-cli`): resolves `qmd-rs-cli::cmd_vsearch -> qmd-rs::qmd::Qmd::search_vec_with_offset_in_collection` (56 cross-crate edges, 163 aliases, 203 impl calls, 27 pruned cfgs); editing `search_vec_with_offset_in_collection` narrows to `scope=callers_and_uncertain` (`total=252`, `uncertain=236`, `invalidated=241`, `excluded=11`, excluding `Chunker::new`, `<Chunker as Default>::default`, and `floor_char_boundary`).
+   - `pi-rs-schema` (`--package pi-rs-schema`): reports 10 unanalyzed workspace dependents; editing `puny::shift_right_one` invalidates non-uncertain caller `puny::adapt` via its resolved edge (`total=345`, `uncertain=316`, `invalidated=325`, `excluded=20`, excluding `value::k_in_range` and `puny::digit_to_char`); editing `value::k_in_range` excludes `puny::adapt` and `puny::shift_right_one` (`invalidated=324`, `excluded=21`).
+   - `pi-rs-agent` (4-crate closure, 14 cross-crate edges) widens via `impl Drop` hazards; `pi-rs-durable` (7-crate closure, 360 cross-crate edges) detects transitive `pi-rs-codemode/build.rs` without executing it.
 
 ### M16. Self-contained relocatable CLI
 
