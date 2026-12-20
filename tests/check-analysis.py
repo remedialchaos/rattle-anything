@@ -33,7 +33,9 @@ def invoke(root, command, *args, fail=False):
 
 
 def plan(root, *args):
-    if '--since' in args and '--engine' not in args and not CLI.with_name('rattle-difference').exists():
+    needs_diff = '--since' in args and not CLI.with_name('rattle-difference').exists()
+    needs_budget = '--routes' in args and not CLI.with_name('rattle-budget').exists()
+    if (needs_diff or needs_budget) and '--engine' not in args:
         args = (*args, '--engine', 'rust')
     return json.loads(invoke(root, 'plan', '--json', *args))
 

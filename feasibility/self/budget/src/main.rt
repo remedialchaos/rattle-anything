@@ -1,0 +1,53 @@
+use std::io::{self, Read};
+
+#[total]
+fn classify_budget(cost_ns: u64, calls_per_second: u64, budget_ns_per_second: u64) -> u8
+    ensures missing_cost { cost_ns ≡ 0 → result ≡ 0 }
+    ensures missing_calls { calls_per_second ≡ 0 → result ≡ 0 }
+    ensures within { cost_ns ≢ 0 → calls_per_second ≢ 0 → cost_ns ≤ budget_ns_per_second / calls_per_second → result ≡ 1 }
+    ensures exceeded { cost_ns ≢ 0 → calls_per_second ≢ 0 → cost_ns > budget_ns_per_second / calls_per_second → result ≡ 2 }
+{
+    if cost_ns == 0 || calls_per_second == 0 {
+        0
+    } else if cost_ns <= budget_ns_per_second / calls_per_second {
+        1
+    } else {
+        2
+    }
+}
+
+#[total]
+fn read_u64_le(bytes: &[u8]) -> u64 {
+    if let [b0, b1, b2, b3, b4, b5, b6, b7] = bytes {
+        (*b0 as u64)
+            | ((*b1 as u64) << 8)
+            | ((*b2 as u64) << 16)
+            | ((*b3 as u64) << 24)
+            | ((*b4 as u64) << 32)
+            | ((*b5 as u64) << 40)
+            | ((*b6 as u64) << 48)
+            | ((*b7 as u64) << 56)
+    } else {
+        0
+    }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut input = Vec::new();
+    if io::stdin().read_to_end(&mut input).is_err() { return 1; }
+    let mut data = input.as_slice();
+    let mut out = Vec::new();
+    while data.len() >= 24 {
+        let (row, next) = data.split_at(24);
+        let (a, rest) = row.split_at(8);
+        let (b, c) = rest.split_at(8);
+        out.push(classify_budget(read_u64_le(a), read_u64_le(b), read_u64_le(c)));
+        data = next;
+    }
+    if data.len() != 0 { return 2; }
+    match io::write_all(1, out.as_slice()) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

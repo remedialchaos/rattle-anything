@@ -1,4 +1,5 @@
 //! Read-only, syntax-level analysis. No Cargo, git, rustc, build scripts or expansion.
+mod budget;
 mod catalog;
 mod difference;
 mod inspect;
@@ -126,8 +127,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return harness(&inventory, key, batch);
     }
     let plan = if command == "plan" {
-        if options.contains_key("--engine") && !options.contains_key("--since") {
-            return Err("--engine requires --since".into());
+        if options.contains_key("--engine")
+            && !options.contains_key("--since")
+            && !options.contains_key("--routes")
+        {
+            return Err("--engine requires --since or --routes".into());
         }
         Some(plan::build(
             &inventory,

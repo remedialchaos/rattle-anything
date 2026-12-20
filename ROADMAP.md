@@ -323,7 +323,7 @@ Implement one language at a time within a wave. A source adapter must describe d
 
 **Pass:** one useful component runs by default in the research build, survives a clean bootstrap and passes the old implementation's corpus. A deliberately wrong result is caught independently and rollback restores the Rust path. Describe this as partial self-migration until the entire build and runtime are independently reproducible without the Rust host.
 
-**Local result:** [Clean application bootstrap](M8.md#clean-research-bootstrap) and [measured acceptance](M8.md#local-acceptance). The research build defaults to Rattle for digest comparisons in `plan --since`. All 84 differential cases matched M7. Shadow rejected a skipped first byte, and Rust rollback restored the reference output. The CLI, graph, proof checks and build still depend on Rust.
+**Local result:** [Clean application bootstrap](M8.md#clean-research-bootstrap) and [measured acceptance](M8.md#local-acceptance). Two internal components now run in Rattle by default with explicit `--engine shadow` cross-checking and `--engine rust` instant rollback: (1) the M11 full-record `rattle-difference` comparator (`f417feb5…`) for `plan --since` (84/84 differential cases + 114-pair real corpus), and (2) the `#[total]` `rattle-budget` switch-cost classifier (`4e28422b…`, `classify_budget` + `read_u64_le`) for `plan --routes` (negative control rejected at `returns-clause-within`, overflow-safe division across `u64::MAX`, truncation exit `2`, `/dev/full` exit `1`, fail-closed on missing worker). The CLI, graph, proof checks and build remain in Rust.
 
 ### M9. Stabilize the interfaces and distribution
 

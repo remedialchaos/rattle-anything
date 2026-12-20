@@ -243,6 +243,8 @@ pub(super) fn build(
     let mut switch_refusals = Map::new();
     let mut ranked = Vec::new();
     let mut switch_cost_ns_per_second = Map::new();
+    let mut eligible = Vec::new();
+    let mut budget_rows = Vec::new();
     for group in &proof_order {
         for key in &group.members {
             let measurement = routes.as_ref().and_then(|r| r.measurements.get(key));
@@ -259,21 +261,34 @@ pub(super) fn build(
                 {
                     "not a resolved supported public boundary"
                 }
-                Some(m) if m.cost_ns == 0 || m.calls_per_second == 0 => {
-                    "missing cost or call frequency"
-                }
                 Some(m) => {
-                    let cost = u128::from(m.cost_ns) * u128::from(m.calls_per_second);
-                    if cost <= u128::from(m.budget_ns_per_second) {
-                        // The checked budget bounds the product to u64.
-                        switch_cost_ns_per_second.insert(key.clone(), cost as u64);
-                        ranked.push((cost, key.clone()));
-                        continue;
-                    }
-                    "measured cost exceeds budget: keep inside a larger process"
+                    eligible.push((key, m));
+                    budget_rows.push((m.cost_ns, m.calls_per_second, m.budget_ns_per_second));
+                    continue;
                 }
             };
             switch_refusals.insert(key.clone(), reason.to_owned());
+        }
+    }
+    for ((key, m), verdict) in eligible
+        .into_iter()
+        .zip(budget::classify(engine, &budget_rows)?)
+    {
+        match verdict {
+            budget::Verdict::Missing => {
+                switch_refusals.insert(key.clone(), "missing cost or call frequency".to_owned());
+            }
+            budget::Verdict::Within => {
+                let cost = u128::from(m.cost_ns) * u128::from(m.calls_per_second);
+                switch_cost_ns_per_second.insert(key.clone(), cost as u64);
+                ranked.push((cost, key.clone()));
+            }
+            budget::Verdict::Exceeded => {
+                switch_refusals.insert(
+                    key.clone(),
+                    "measured cost exceeds budget: keep inside a larger process".to_owned(),
+                );
+            }
         }
     }
     ranked.sort();
