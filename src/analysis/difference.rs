@@ -8,11 +8,12 @@ use std::{
 };
 
 const WIDTH: usize = 64;
-// Frozen before integrating the driver. Do not take a replacement pin from the
-// inspected package, CLI, environment, or a mutable local proof report.
-const VERDICT: &str = "cd169311310201397157ae919a628993435b3b458743387f85b56c2decf01ee8";
+// Frozen M11 full-record comparator (different: #[total], 64-byte slice equality
+// and termination). Do not take a replacement pin from the inspected package,
+// CLI, environment, or a mutable local proof report.
+const VERDICT: &str = "f417feb516b7b0877a7590ce0ce5a883e9be6779d1e57d6e1e5da497ba4df921";
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Engine {
     Rust,
     Shadow,
@@ -23,10 +24,6 @@ impl Engine {
     pub(super) fn select(engine: Option<&str>) -> Result<Self, String> {
         match engine {
             Some("rust") => Ok(Self::Rust),
-            None if !cfg!(feature = "research") => Ok(Self::Rust),
-            Some("rattle" | "shadow") if !cfg!(feature = "research") => {
-                Err("native comparison requires the research build".into())
-            }
             None | Some("rattle") => Ok(Self::Rattle),
             Some("shadow") => Ok(Self::Shadow),
             Some(other) => Err(format!("unknown comparison engine: {other}")),
@@ -104,4 +101,19 @@ fn invoke(input: &[u8]) -> std::io::Result<Vec<u8>> {
         return Err(Error::other("invalid comparator response"));
     }
     Ok(out.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Engine, VERDICT};
+
+    #[test]
+    fn engine_defaults_to_rattle_with_explicit_rust_rollback() {
+        assert_eq!(VERDICT.len(), 64);
+        assert_eq!(Engine::select(None), Ok(Engine::Rattle));
+        assert_eq!(Engine::select(Some("rattle")), Ok(Engine::Rattle));
+        assert_eq!(Engine::select(Some("shadow")), Ok(Engine::Shadow));
+        assert_eq!(Engine::select(Some("rust")), Ok(Engine::Rust));
+        assert!(Engine::select(Some("invalid")).is_err());
+    }
 }

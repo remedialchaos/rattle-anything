@@ -33,6 +33,8 @@ def invoke(root, command, *args, fail=False):
 
 
 def plan(root, *args):
+    if '--since' in args and '--engine' not in args and not CLI.with_name('rattle-difference').exists():
+        args = (*args, '--engine', 'rust')
     return json.loads(invoke(root, 'plan', '--json', *args))
 
 

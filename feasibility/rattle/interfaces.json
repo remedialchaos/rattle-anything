@@ -1,6 +1,6 @@
 {
   "schema": "rattle-anything/interfaces-v1",
-  "release": "0.1.0-rc.1",
+  "release": "0.1.0",
   "cli": "rattle-anything/cli-v1",
   "doctor": "rattle-anything/doctor-v1",
   "inventory": "rattle-anything/rust-v1",

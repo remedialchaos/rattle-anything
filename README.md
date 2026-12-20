@@ -6,7 +6,7 @@ Rattle Anything is an experimental Rust CLI for planning migrations and comparin
 
 **[Install the source candidate](M9.md)** · [Six tutorials with failure and recovery](TUTORIALS.md) · [Versioned interfaces](M9.md#interface-contract) · [Upgrade from M8](M9.md#upgrade-without-inheriting-trust)
 
-The [research build](M8.md) uses Rattle for its own `plan --since` digest comparisons. Use `--engine shadow` to compare both implementations or `--engine rust` to roll back. Ordinary Cargo builds remain Rust-only for planning.
+`rattle-anything` (`0.1.0`) uses the M11 full-record proved `rattle-difference` binary (`f417feb5…`) by default for `plan --since` digest comparisons when installed alongside the CLI. Use `--engine shadow` to compare both implementations or `--engine rust` for instant rollback (missing or modified worker binaries are refused without silent fallback).
 
 The [Python adapter](M7.md#reproduce-the-python-port) records and replays one pinned CPython 3.12.3 function, `calendar.isleap`. Its Rattle proof covers the leap-year predicate. Replay checks the decimal conversion, including signed years up to 128 digits.
 
@@ -36,10 +36,11 @@ A replay answers “Did these inputs produce the same results?” A proof answer
 
 The design takes inspiration from [Rust Anything](https://github.com/erkamyaman/rust-anything) and is independent of that project and of Anthropic. [Rattle](https://github.com/anthropics/rattle) is an unaudited research preview. This prototype is for trusted research workloads, not production deployment or verification of untrusted code.
 
-### M10–M12 local checks
+### M10–M12 qualification checks
 
 Run `python3 -B tests/check-qualification.py` on Linux with Python 3.11+ and
-OpenSSL 3. The [local verification runbook](feasibility/qualification/README.md)
-covers the two M1 builds, separate record proof, isolated host drills and
-workload measurements. These checks do not authorize promotion or change the
-M8 pin. See the [production gates](ROADMAP.md#production-qualification-proposal).
+OpenSSL 3. The [verification runbook](feasibility/qualification/README.md)
+covers the two offline M1 rebuilds, off-host ledger custody, multi-UID `probe.py`
+refusal checks, the M11 full-record proof target, isolated host fault drills, and
+M12 real-corpus cgroup v2 workload measurements. See the
+[production qualification status](ROADMAP.md#production-qualification-proposal).

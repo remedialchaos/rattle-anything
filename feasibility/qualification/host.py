@@ -11,14 +11,12 @@ from checks import digest, require
 from record import IMAGE
 from workload import ROOT, ORACLE, exact, invoke, local
 
-M8 = 'cd169311310201397157ae919a628993435b3b458743387f85b56c2decf01ee8'
-
 
 def build(source, target, pin, disable=False):
     driver = source / 'src/analysis/difference.rs'
     original = (ROOT / 'src/analysis/difference.rs').read_text()
-    require(original.count(M8) == 1, 'unexpected M8 pin')
-    text = original.replace(M8, pin)
+    require(original.count(IMAGE) == 1, 'unexpected M11 pin')
+    text = original.replace(IMAGE, pin)
     if disable:
         marker = 'let reference = || {'
         require(text.count(marker) == 1, 'reference hook drift')
