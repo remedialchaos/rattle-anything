@@ -446,7 +446,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | [M14](#m14-general-rust-to-rattle-scaffolding) | Generate compilable Rattle scaffolds, wire drivers, and differential oracles for any `Supported` Rust function | Passed locally (2026-12-20) |
 | [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Passed locally (2026-12-20) |
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Passed locally (2026-12-20) |
-| [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Planned |
+| [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Passed locally (2026-12-20) |
 | [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Planned |
 | [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Planned |
 
@@ -507,6 +507,14 @@ Start with M10's forgery test: change an observation, recompute every local dige
 2. Generate the reference runner, wire encoder, and Rattle scaffold dynamically while keeping `kit.py` proof acceptance rules unchanged.
 
 **Pass:** two distinct user-supplied pure functions in that language analyze, record deterministically, prove in Rattle, reject a false contract, and pass fresh holdout replay without editing adapter code.
+
+**Local result (2026-12-20):** Passed locally on Linux x86-64 (CPython 3.12.3, pinned Rattle `3237c149`, compiler SHA-256 `358439cd…`) with zero new crates in `Cargo.lock`, zero `unsafe` code, unchanged `catalog_version = 3`, and unchanged M7 pinned adapters (`python-calendar`, `js-leap`, `go-leap`, `c-leap`):
+1. **Generalized `python-pure` adapter (`feasibility/adapters/python_pure.py`, `python_pure_port.py`, `kit.py:qualify_dynamic`, `src/scaffold/{corpus,validate,mod}.rs`):** closed AST type/effect allowlist (no imports, coding cookies, BOM, non-ASCII identifiers, decorators, globals, attributes, recursion, builtin shadowing, or truthiness coercion; strict sibling closure; annotation stripping before compile), canonical `sys.executable` resolution, isolated `-I -S -B` double-observation wire runner (`RLIMIT_AS=256 MiB`, `RLIMIT_CPU=5 s`, `RLIMIT_CORE=0`, `env={}`), dynamic M14 `wire-v1`/`cases-v2`/Bazel scaffold generation, explicit unique named `ensures`, `<slug>_refute` non-vacuity proofs, strict per-record `--exclude-batches` and off-argv `--seed-file` holdouts, and bundled into `rattle-anything/assets-v1` (68 total files).
+2. **Live Rattle acceptance (`tests/check-python-pure.py <CLI> --tree <TREE>`):**
+   - `python::clamp_i32` (`--sig "(i32, i32, i32) -> i32"`): `refute`/`probe`/`false_contract` (`returns-clause-above`)/`wrong_port` (first mismatch at index `243`, frozen witness `[9, 2, 5]` at index `257`)/`final` passed; `386` public + `32` disjoint fresh retired holdouts + negative probes + `/dev/full` exit `1` matched.
+   - `python::count_byte` (`&[u8]` loop, no `--sig`): `refute`/`probe`/`false_contract` (`returns-clause-counted`)/`wrong_port` (first mismatch at index `7`, frozen witness `[[42, 9, 42], 42]` at index `71`)/`final` passed; `200` public + `32` disjoint fresh retired holdouts + conditional slice probes + `/dev/full` exit `1` matched (`oracle: "none"`, `slice_coverage_max_bytes: 4098`).
+   - Live negative controls: vacuous `x ≡ x` rejected at `<slug>_refute` (`returns-clause-contradiction`), unrelated overflow `--false-contract` refused (no `returns-clause-*` goal), impl-only undefined identifier classified as `tool` and refused, and symlinked `adapter-seeds` refused fail-closed.
+3. **Offline & relocation parity:** `cargo test --offline --locked` (24/24), `tests/check-python-pure.py` offline checks (51 negative AST/file cases, runtime/rlimit/double-observation/transport controls, 14 negative qualify controls, dynamic-stage & pinned CLI guards), `tests/check-relocatable.py --require-worker --delete-checkout` (Modes A–E with 68 assets + relocated `python-pure`), `tests/check-self.py`, `tests/check-metadata.py --require-worker`, and all standalone offline Python suites passed.
 
 ### M18. Proof library and automated repair loop
 
