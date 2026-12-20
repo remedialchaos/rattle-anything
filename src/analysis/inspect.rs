@@ -10,6 +10,7 @@ use syn::{
 pub(super) struct Calls {
     module: String,
     locals: Set,
+    bare_pat_idents: BTreeSet<(String, usize)>,
     names: BTreeSet<(String, usize)>,
     local_import: bool,
 }
@@ -41,12 +42,18 @@ impl Visitor<'_> {
 
 impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_pat_ident(&mut self, i: &'ast syn::PatIdent) {
+        if i.by_ref.is_none() && i.mutability.is_none() && i.subpat.is_none() {
+            self.calls
+                .bare_pat_idents
+                .insert((i.ident.to_string(), i.span().start().line));
+        }
         self.calls.locals.insert(i.ident.to_string());
         visit::visit_pat_ident(self, i);
     }
     fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
         if let Expr::Path(p) = &*c.func {
-            self.path(p)
+            self.path(p);
+            visit::visit_expr_path(self, p);
         } else {
             self.note("dispatch", c, "indirect function value");
             self.visit_expr(&c.func);
@@ -63,6 +70,7 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
         {
             self.path(p)
         }
+        visit::visit_expr_path(self, p);
     }
     fn visit_expr_method_call(&mut self, c: &'ast syn::ExprMethodCall) {
         self.note(
@@ -89,8 +97,8 @@ impl<'ast> Visit<'ast> for Visitor<'_> {
     fn visit_attribute(&mut self, a: &'ast syn::Attribute) {
         let name = a.path().to_token_stream().to_string();
         match name.as_str() {
-            "test" | "inline" | "must_use" | "allow" | "warn" | "deny" | "forbid" | "doc"
-            | "cold" | "deprecated" | "should_panic" | "ignore" => {}
+            "test" | "inline" | "must_use" | "allow" | "expect" | "warn" | "deny" | "forbid"
+            | "doc" | "cold" | "deprecated" | "should_panic" | "ignore" => {}
             "cfg" | "cfg_attr" => self.note("cfg", a, a.to_token_stream().to_string()),
             _ => self.note("macro", a, format!("unresolved attribute {name}")),
         }
@@ -195,7 +203,12 @@ pub(super) fn inspect(
     v.calls
 }
 
-fn qualify(package: &str, module: &str, name: &str, imports: &Map<Map<String>>) -> Option<String> {
+pub(super) fn qualify(
+    package: &str,
+    module: &str,
+    name: &str,
+    imports: &Map<Map<String>>,
+) -> Option<String> {
     let (first, rest) = name.split_once("::").unwrap_or((name, ""));
     let import = imports.get(module).and_then(|m| m.get(first));
     let path = match import {
@@ -246,6 +259,197 @@ fn is_prelude_constructor(name: &str) -> bool {
     )
 }
 
+fn is_primitive_type(ty: &Type) -> bool {
+    let Type::Path(p) = ty else {
+        return false;
+    };
+    if p.qself.is_some() || p.path.leading_colon.is_some() {
+        return false;
+    }
+    p.path.get_ident().is_some_and(|id| {
+        matches!(
+            id.to_string().as_str(),
+            "bool"
+                | "char"
+                | "u8"
+                | "u16"
+                | "u32"
+                | "u64"
+                | "u128"
+                | "usize"
+                | "i8"
+                | "i16"
+                | "i32"
+                | "i64"
+                | "i128"
+                | "isize"
+                | "f32"
+                | "f64"
+        )
+    })
+}
+
+pub(super) fn is_pure_literal_expr(
+    expr: &Expr,
+    package: &str,
+    module: &str,
+    imports: &Map<Map<String>>,
+    pure_consts: &Set,
+    const_params: &Set,
+) -> bool {
+    match expr {
+        Expr::Lit(_) => true,
+        Expr::Paren(p) => {
+            is_pure_literal_expr(&p.expr, package, module, imports, pure_consts, const_params)
+        }
+        Expr::Group(g) => {
+            is_pure_literal_expr(&g.expr, package, module, imports, pure_consts, const_params)
+        }
+        Expr::Block(b) if b.label.is_none() && b.attrs.is_empty() && b.block.stmts.len() == 1 => {
+            matches!(
+                &b.block.stmts[0],
+                syn::Stmt::Expr(inner, None)
+                    if is_pure_literal_expr(inner, package, module, imports, pure_consts, const_params)
+            )
+        }
+        Expr::Unary(u) if matches!(u.op, syn::UnOp::Neg(_) | syn::UnOp::Not(_)) => {
+            is_pure_literal_expr(&u.expr, package, module, imports, pure_consts, const_params)
+        }
+        Expr::Binary(b)
+            if matches!(
+                b.op,
+                BinOp::Add(_)
+                    | BinOp::Sub(_)
+                    | BinOp::Mul(_)
+                    | BinOp::Div(_)
+                    | BinOp::Rem(_)
+                    | BinOp::BitAnd(_)
+                    | BinOp::BitOr(_)
+                    | BinOp::BitXor(_)
+                    | BinOp::Shl(_)
+                    | BinOp::Shr(_)
+                    | BinOp::Eq(_)
+                    | BinOp::Ne(_)
+                    | BinOp::Lt(_)
+                    | BinOp::Gt(_)
+                    | BinOp::Le(_)
+                    | BinOp::Ge(_)
+                    | BinOp::And(_)
+                    | BinOp::Or(_)
+            ) =>
+        {
+            is_pure_literal_expr(&b.left, package, module, imports, pure_consts, const_params)
+                && is_pure_literal_expr(
+                    &b.right,
+                    package,
+                    module,
+                    imports,
+                    pure_consts,
+                    const_params,
+                )
+        }
+        Expr::Cast(c) if is_primitive_type(&c.ty) => {
+            is_pure_literal_expr(&c.expr, package, module, imports, pure_consts, const_params)
+        }
+        Expr::Tuple(t) => t
+            .elems
+            .iter()
+            .all(|e| is_pure_literal_expr(e, package, module, imports, pure_consts, const_params)),
+        Expr::Array(a) => a
+            .elems
+            .iter()
+            .all(|e| is_pure_literal_expr(e, package, module, imports, pure_consts, const_params)),
+        Expr::Repeat(r) => {
+            is_pure_literal_expr(&r.expr, package, module, imports, pure_consts, const_params)
+                && is_pure_literal_expr(&r.len, package, module, imports, pure_consts, const_params)
+        }
+        Expr::Path(p)
+            if p.qself.is_none()
+                && p.path.leading_colon.is_none()
+                && p.path
+                    .segments
+                    .iter()
+                    .all(|s| matches!(s.arguments, syn::PathArguments::None)) =>
+        {
+            if let Some(ident) = p.path.get_ident()
+                && const_params.contains(&ident.to_string())
+            {
+                return true;
+            }
+            let name = p
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect::<Vec<_>>()
+                .join("::");
+            qualify(package, module, &name, imports)
+                .is_some_and(|target| pure_consts.contains(&target))
+        }
+        _ => false,
+    }
+}
+
+pub(super) struct NonFnTypeCollector {
+    pub(super) exprs: Vec<(usize, Expr, &'static str)>,
+    pub(super) macros: Vec<(usize, String)>,
+}
+
+impl NonFnTypeCollector {
+    pub(super) fn new() -> Self {
+        Self {
+            exprs: Vec::new(),
+            macros: Vec::new(),
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for NonFnTypeCollector {
+    fn visit_type_array(&mut self, a: &'ast syn::TypeArray) {
+        self.exprs
+            .push((a.len.span().start().line, a.len.clone(), "array length"));
+        self.visit_type(&a.elem);
+    }
+    fn visit_generic_argument(&mut self, arg: &'ast syn::GenericArgument) {
+        match arg {
+            syn::GenericArgument::Const(expr) => {
+                self.exprs.push((
+                    expr.span().start().line,
+                    expr.clone(),
+                    "const generic argument",
+                ));
+            }
+            syn::GenericArgument::AssocConst(assoc) => {
+                self.exprs.push((
+                    assoc.value.span().start().line,
+                    assoc.value.clone(),
+                    "associated const argument",
+                ));
+                if let Some(g) = &assoc.generics {
+                    visit::visit_angle_bracketed_generic_arguments(self, g);
+                }
+            }
+            _ => visit::visit_generic_argument(self, arg),
+        }
+    }
+    fn visit_type_macro(&mut self, m: &'ast syn::TypeMacro) {
+        self.macros.push((
+            m.span().start().line,
+            format!("{}!", m.mac.path.to_token_stream()),
+        ));
+    }
+    fn visit_const_param(&mut self, p: &'ast syn::ConstParam) {
+        self.visit_type(&p.ty);
+        if let Some(default) = &p.default {
+            self.exprs.push((
+                default.span().start().line,
+                default.clone(),
+                "const generic default",
+            ));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn resolve(
     inv: &mut Inventory,
@@ -253,6 +457,8 @@ pub(super) fn resolve(
     imports: &Map<Map<String>>,
     ambiguous: &Set,
     module_items: &Map<Set>,
+    module_consts: &Map<Set>,
+    pure_consts: &Set,
     opaque_modules: &Set,
     no_implicit_prelude: bool,
 ) {
@@ -269,8 +475,27 @@ pub(super) fn resolve(
             ));
         }
         let mod_items = module_items.get(&call.module);
+        let mod_consts = module_consts.get(&call.module);
         let mod_imports = imports.get(&call.module);
         let mod_opaque = opaque_modules.contains(&call.module);
+        for (pat_ident, line) in call.bare_pat_idents {
+            if mod_consts.is_some_and(|cs| cs.contains(&pat_ident)) {
+                let qual = format!("{}::{pat_ident}", call.module);
+                if !pure_consts.contains(&qual) {
+                    unit.findings
+                        .insert(Finding::new("unresolved", line, pat_ident));
+                }
+            } else if mod_imports.is_some_and(|im| im.contains_key(&pat_ident)) {
+                let target = qualify(&inv.package, &call.module, &pat_ident, imports);
+                if !target
+                    .as_ref()
+                    .is_some_and(|t| pure_consts.contains(t) || keys.contains(t))
+                {
+                    unit.findings
+                        .insert(Finding::new("unresolved", line, pat_ident));
+                }
+            }
+        }
         for (name, line) in call.names {
             let first = name.split("::").next().unwrap();
             let path = qualify(&inv.package, &call.module, &name, imports);

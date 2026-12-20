@@ -17,7 +17,7 @@ use std::{
 type Set = BTreeSet<String>;
 type Map<T> = BTreeMap<String, T>;
 pub(crate) const SCHEMA: &str = "rattle-anything/rust-v1";
-pub(crate) const CATALOG_VERSION: u32 = 2;
+pub(crate) const CATALOG_VERSION: u32 = 3;
 pub(crate) const PIN: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
 
 pub(crate) fn hash(bytes: impl AsRef<[u8]>) -> String {

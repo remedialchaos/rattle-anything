@@ -35,6 +35,23 @@ struct Module {
     public: bool,
     conditional: bool,
 }
+struct ConstDef {
+    module: String,
+    file: String,
+    line: usize,
+    expr: syn::Expr,
+    ambiguous: bool,
+}
+
+struct NonFnExpr {
+    module: String,
+    file: String,
+    line: usize,
+    expr: syn::Expr,
+    label: &'static str,
+    const_params: Set,
+}
+
 struct Scan<'a> {
     root: &'a Path,
     inv: Inventory,
@@ -43,6 +60,9 @@ struct Scan<'a> {
     calls: Map<inspect::Calls>,
     ambiguous: Set,
     module_items: Map<Set>,
+    module_consts: Map<Set>,
+    const_defs: Map<ConstDef>,
+    non_fn_exprs: Vec<NonFnExpr>,
     opaque_modules: Set,
     no_implicit_prelude: bool,
 }
@@ -292,6 +312,9 @@ pub(super) fn scan(root: &Path, features: Set) -> Result<Inventory, String> {
         calls: Map::new(),
         ambiguous: Set::new(),
         module_items: Map::new(),
+        module_consts: Map::new(),
+        const_defs: Map::new(),
+        non_fn_exprs: Vec::new(),
         opaque_modules: Set::new(),
         no_implicit_prelude: false,
     };
@@ -335,12 +358,15 @@ pub(super) fn scan(root: &Path, features: Set) -> Result<Inventory, String> {
         public: library,
         conditional: false,
     })?;
+    let pure_consts = scan.check_non_fn_exprs();
     inspect::resolve(
         &mut scan.inv,
         scan.calls,
         &scan.imports,
         &scan.ambiguous,
         &scan.module_items,
+        &scan.module_consts,
+        &pure_consts,
         &scan.opaque_modules,
         scan.no_implicit_prelude,
     );
@@ -447,6 +473,13 @@ fn item_ident(item: &Item) -> Option<String> {
     Some(ident.to_string())
 }
 
+fn const_param_names(generics: &syn::Generics) -> Set {
+    generics
+        .const_params()
+        .map(|p| p.ident.to_string())
+        .collect()
+}
+
 impl Scan<'_> {
     fn issue(&mut self, file: &str, line: usize, rule: &str, evidence: impl Into<String>) {
         self.inv.incomplete = true;
@@ -455,6 +488,87 @@ impl Scan<'_> {
             .entry(file.to_owned())
             .or_default()
             .insert(Finding::new(rule, line, evidence));
+    }
+    fn collect_non_fn_types(
+        &mut self,
+        m: &Module,
+        const_params: &Set,
+        visit_fn: impl FnOnce(&mut inspect::NonFnTypeCollector),
+    ) {
+        let mut collector = inspect::NonFnTypeCollector::new();
+        visit_fn(&mut collector);
+        for (line, mac) in collector.macros {
+            self.issue(&m.file, line, "macro", format!("type macro {mac}"));
+        }
+        for (line, expr, label) in collector.exprs {
+            self.non_fn_exprs.push(NonFnExpr {
+                module: m.name.clone(),
+                file: m.file.clone(),
+                line,
+                expr,
+                label,
+                const_params: const_params.clone(),
+            });
+        }
+    }
+    fn check_non_fn_exprs(&mut self) -> Set {
+        let mut pure_consts = Set::new();
+        let empty = Set::new();
+        loop {
+            let mut changed = false;
+            for (qual, def) in &self.const_defs {
+                if def.ambiguous || pure_consts.contains(qual) {
+                    continue;
+                }
+                if inspect::is_pure_literal_expr(
+                    &def.expr,
+                    &self.inv.package,
+                    &def.module,
+                    &self.imports,
+                    &pure_consts,
+                    &empty,
+                ) {
+                    pure_consts.insert(qual.clone());
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let non_pure_consts: Vec<(String, usize, String)> = self
+            .const_defs
+            .iter()
+            .filter(|(qual, _)| !pure_consts.contains(*qual))
+            .map(|(qual, def)| (def.file.clone(), def.line, qual.clone()))
+            .collect();
+        for (file, line, qual) in non_pure_consts {
+            self.issue(
+                &file,
+                line,
+                "unresolved",
+                format!("non-literal const {qual}"),
+            );
+        }
+        let non_fn = std::mem::take(&mut self.non_fn_exprs);
+        for entry in non_fn {
+            if !inspect::is_pure_literal_expr(
+                &entry.expr,
+                &self.inv.package,
+                &entry.module,
+                &self.imports,
+                &pure_consts,
+                &entry.const_params,
+            ) {
+                self.issue(
+                    &entry.file,
+                    entry.line,
+                    "unresolved",
+                    format!("non-literal {}", entry.label),
+                );
+            }
+        }
+        pure_consts
     }
     fn file(&mut self, mut m: Module) -> Result<(), String> {
         let raw = read(self.root, Path::new(&m.file))?;
@@ -563,6 +677,35 @@ impl Scan<'_> {
                         .unwrap_or(ty);
                     scope.name = format!("{}::{owner}", m.name);
                     scope.conditional |= conditional(&i.attrs);
+                    self.context.push(format!(
+                        "impl {} {} {} {} {} {} {}",
+                        i.attrs
+                            .iter()
+                            .map(|a| a.to_token_stream().to_string())
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        i.defaultness.to_token_stream(),
+                        i.unsafety.to_token_stream(),
+                        i.generics.to_token_stream(),
+                        i.trait_
+                            .as_ref()
+                            .map(|(not, path, _)| format!(
+                                "{} {}",
+                                not.to_token_stream(),
+                                path.to_token_stream()
+                            ))
+                            .unwrap_or_default(),
+                        i.self_ty.to_token_stream(),
+                        i.generics.where_clause.to_token_stream(),
+                    ));
+                    let impl_const_params = const_param_names(&i.generics);
+                    self.collect_non_fn_types(m, &impl_const_params, |c| {
+                        syn::visit::visit_generics(c, &i.generics);
+                        if let Some((_, path, _)) = &i.trait_ {
+                            syn::visit::visit_path(c, path);
+                        }
+                        syn::visit::visit_type(c, &i.self_ty);
+                    });
                     self.issue(
                         &m.file,
                         line,
@@ -570,8 +713,8 @@ impl Scan<'_> {
                         format!("implementation {owner} requires type resolution"),
                     );
                     for member in &i.items {
-                        if let syn::ImplItem::Fn(f) = member {
-                            self.function(
+                        match member {
+                            syn::ImplItem::Fn(f) => self.function(
                                 &scope,
                                 "method",
                                 &f.sig,
@@ -579,17 +722,83 @@ impl Scan<'_> {
                                 &f.attrs,
                                 Some(&f.block),
                                 f,
-                            )
+                            ),
+                            syn::ImplItem::Const(c) => {
+                                self.context.push(c.to_token_stream().to_string());
+                                let mut params = impl_const_params.clone();
+                                params.extend(const_param_names(&c.generics));
+                                self.collect_non_fn_types(m, &params, |v| {
+                                    syn::visit::visit_generics(v, &c.generics);
+                                    syn::visit::visit_type(v, &c.ty);
+                                });
+                                self.non_fn_exprs.push(NonFnExpr {
+                                    module: m.name.clone(),
+                                    file: m.file.clone(),
+                                    line: c.expr.span().start().line,
+                                    expr: c.expr.clone(),
+                                    label: "associated const",
+                                    const_params: params,
+                                });
+                            }
+                            syn::ImplItem::Type(t) => {
+                                self.context.push(t.to_token_stream().to_string());
+                                let mut params = impl_const_params.clone();
+                                params.extend(const_param_names(&t.generics));
+                                self.collect_non_fn_types(m, &params, |v| {
+                                    syn::visit::visit_generics(v, &t.generics);
+                                    syn::visit::visit_type(v, &t.ty);
+                                });
+                            }
+                            syn::ImplItem::Macro(mac) => {
+                                self.context.push(mac.to_token_stream().to_string());
+                                self.issue(
+                                    &m.file,
+                                    mac.span().start().line,
+                                    "macro",
+                                    "impl macro not expanded",
+                                );
+                            }
+                            other => {
+                                self.context.push(other.to_token_stream().to_string());
+                                self.issue(
+                                    &m.file,
+                                    other.span().start().line,
+                                    "unresolved",
+                                    "unrecognized impl item",
+                                );
+                            }
                         }
                     }
                 }
                 Item::Trait(t) => {
                     let mut scope = m.clone();
                     scope.name = format!("{}::{}", m.name, t.ident);
+                    self.context.push(format!(
+                        "trait {} {} {} {} {} {} {} {}",
+                        t.attrs
+                            .iter()
+                            .map(|a| a.to_token_stream().to_string())
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                        t.vis.to_token_stream(),
+                        t.unsafety.to_token_stream(),
+                        t.auto_token.to_token_stream(),
+                        t.ident,
+                        t.generics.to_token_stream(),
+                        t.supertraits.to_token_stream(),
+                        t.generics.where_clause.to_token_stream(),
+                    ));
+                    let trait_const_params = const_param_names(&t.generics);
+                    self.collect_non_fn_types(m, &trait_const_params, |c| {
+                        syn::visit::visit_generics(c, &t.generics);
+                        for bound in &t.supertraits {
+                            syn::visit::visit_type_param_bound(c, bound);
+                        }
+                    });
                     self.issue(&m.file, line, "dispatch", format!("trait {}", t.ident));
                     for member in &t.items {
-                        if let syn::TraitItem::Fn(f) = member {
-                            self.function(
+                        match member {
+                            syn::TraitItem::Fn(f) => self.function(
                                 &scope,
                                 "trait",
                                 &f.sig,
@@ -597,7 +806,58 @@ impl Scan<'_> {
                                 &f.attrs,
                                 f.default.as_ref(),
                                 f,
-                            )
+                            ),
+                            syn::TraitItem::Const(c) => {
+                                self.context.push(c.to_token_stream().to_string());
+                                let mut params = trait_const_params.clone();
+                                params.extend(const_param_names(&c.generics));
+                                self.collect_non_fn_types(m, &params, |v| {
+                                    syn::visit::visit_generics(v, &c.generics);
+                                    syn::visit::visit_type(v, &c.ty);
+                                });
+                                if let Some((_, expr)) = &c.default {
+                                    self.non_fn_exprs.push(NonFnExpr {
+                                        module: m.name.clone(),
+                                        file: m.file.clone(),
+                                        line: expr.span().start().line,
+                                        expr: expr.clone(),
+                                        label: "trait associated const",
+                                        const_params: params,
+                                    });
+                                }
+                            }
+                            syn::TraitItem::Type(ty) => {
+                                self.context.push(ty.to_token_stream().to_string());
+                                let mut params = trait_const_params.clone();
+                                params.extend(const_param_names(&ty.generics));
+                                self.collect_non_fn_types(m, &params, |v| {
+                                    syn::visit::visit_generics(v, &ty.generics);
+                                    for bound in &ty.bounds {
+                                        syn::visit::visit_type_param_bound(v, bound);
+                                    }
+                                    if let Some((_, def)) = &ty.default {
+                                        syn::visit::visit_type(v, def);
+                                    }
+                                });
+                            }
+                            syn::TraitItem::Macro(mac) => {
+                                self.context.push(mac.to_token_stream().to_string());
+                                self.issue(
+                                    &m.file,
+                                    mac.span().start().line,
+                                    "macro",
+                                    "trait macro not expanded",
+                                );
+                            }
+                            other => {
+                                self.context.push(other.to_token_stream().to_string());
+                                self.issue(
+                                    &m.file,
+                                    other.span().start().line,
+                                    "unresolved",
+                                    "unrecognized trait item",
+                                );
+                            }
                         }
                     }
                 }
@@ -619,6 +879,81 @@ impl Scan<'_> {
                                 );
                             }
                         }
+                        Item::Const(c) => {
+                            let ident = c.ident.to_string();
+                            self.module_consts
+                                .entry(m.name.clone())
+                                .or_default()
+                                .insert(ident.clone());
+                            let params = const_param_names(&c.generics);
+                            self.collect_non_fn_types(m, &params, |v| {
+                                syn::visit::visit_generics(v, &c.generics);
+                                syn::visit::visit_type(v, &c.ty);
+                            });
+                            let qual = format!("{}::{ident}", m.name);
+                            let cond = m.conditional || conditional(&c.attrs);
+                            if cond {
+                                self.issue(
+                                    &m.file,
+                                    line,
+                                    "cfg",
+                                    format!("conditional const {qual}"),
+                                );
+                            }
+                            match self.const_defs.entry(qual) {
+                                std::collections::btree_map::Entry::Vacant(e) => {
+                                    e.insert(ConstDef {
+                                        module: m.name.clone(),
+                                        file: m.file.clone(),
+                                        line,
+                                        expr: (*c.expr).clone(),
+                                        ambiguous: cond,
+                                    });
+                                }
+                                std::collections::btree_map::Entry::Occupied(mut e) => {
+                                    e.get_mut().ambiguous = true;
+                                }
+                            }
+                        }
+                        Item::Struct(s) => {
+                            let params = const_param_names(&s.generics);
+                            self.collect_non_fn_types(m, &params, |v| {
+                                syn::visit::visit_item_struct(v, s);
+                            });
+                        }
+                        Item::Enum(e) => {
+                            let params = const_param_names(&e.generics);
+                            self.collect_non_fn_types(m, &params, |v| {
+                                syn::visit::visit_generics(v, &e.generics);
+                                for variant in &e.variants {
+                                    syn::visit::visit_fields(v, &variant.fields);
+                                }
+                            });
+                            for variant in &e.variants {
+                                if let Some((_, expr)) = &variant.discriminant {
+                                    self.non_fn_exprs.push(NonFnExpr {
+                                        module: m.name.clone(),
+                                        file: m.file.clone(),
+                                        line: expr.span().start().line,
+                                        expr: expr.clone(),
+                                        label: "enum discriminant",
+                                        const_params: params.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        Item::Union(u) => {
+                            let params = const_param_names(&u.generics);
+                            self.collect_non_fn_types(m, &params, |v| {
+                                syn::visit::visit_item_union(v, u);
+                            });
+                        }
+                        Item::Type(t) => {
+                            let params = const_param_names(&t.generics);
+                            self.collect_non_fn_types(m, &params, |v| {
+                                syn::visit::visit_item_type(v, t);
+                            });
+                        }
                         Item::Macro(_) => {
                             self.opaque_modules.insert(m.name.clone());
                             self.issue(&m.file, line, "macro", "item macro not expanded")
@@ -626,7 +961,11 @@ impl Scan<'_> {
                         Item::ForeignMod(_) => {
                             self.issue(&m.file, line, "foreign", "foreign block")
                         }
-                        Item::Static(_) => {
+                        Item::Static(s) => {
+                            let empty = Set::new();
+                            self.collect_non_fn_types(m, &empty, |v| {
+                                syn::visit::visit_type(v, &s.ty);
+                            });
                             self.issue(&m.file, line, "unresolved", "global storage")
                         }
                         _ => {}

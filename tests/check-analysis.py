@@ -59,10 +59,10 @@ def graph(root, tmp):
     require(ranks[CAP] < ranks[LEFT] < ranks[OUTER] and ranks[CAP] < ranks[RIGHT], 'caller before callee')
     require(not first['plan']['switch_order'] and not first['plan']['switch_authorized'], 'unqualified switch')
     old = save(tmp / 'first.json', first)
-    require(first['catalog_version'] == 2, 'expected catalog_version 2')
-    stale_v1 = save(tmp / 'v1.json', dict(first, catalog_version=1))
-    require('catalog_version' in invoke(root, 'plan', '--since', stale_v1, fail=True),
-            'accepted mismatched catalog_version 1 snapshot')
+    require(first['catalog_version'] == 3, 'expected catalog_version 3')
+    stale_v2 = save(tmp / 'v2.json', dict(first, catalog_version=2))
+    require('catalog_version' in invoke(root, 'plan', '--since', stale_v2, fail=True),
+            'accepted mismatched catalog_version 2 snapshot')
     missing_cv = dict(first)
     missing_cv.pop('catalog_version')
     stale_none = save(tmp / 'none.json', missing_cv)
@@ -119,7 +119,74 @@ pub fn caller(x: &dyn Choice) -> bool { x.secret() }''')]:
     check = plan(root)
     require(check['plan']['proof_order'][0]['members'] == ['branches::longer'] and
             check['units']['branches::longer']['tested_by'] == ['branches::check'], 'ignored direct test reference')
-    print('PASS hidden dependencies, shadowing and test-aware proof order')
+    # B6 regression tests: const pattern, turbofish const arg, array length, enum discriminant, associated const.
+    for name, before_src, after_src, affected in [
+        ('const-pattern',
+         'const fn compute() -> u32 { 1 }\nconst K: u32 = compute();\n'
+         'pub fn matcher(x: u32) -> u32 { match x { K => 10, _ => 20 } }\n',
+         'const fn compute() -> u32 { 2 }\nconst K: u32 = compute();\n'
+         'pub fn matcher(x: u32) -> u32 { match x { K => 10, _ => 20 } }\n',
+         'branches::matcher'),
+        ('turbofish-const',
+         'const fn g() -> usize { 1 }\nfn f2<const N: usize>() -> usize { 1 }\n'
+         'pub fn caller() -> usize { f2::<{ g() }>() }\n',
+         'const fn g() -> usize { 2 }\nfn f2<const N: usize>() -> usize { 1 }\n'
+         'pub fn caller() -> usize { f2::<{ g() }>() }\n',
+         'branches::caller'),
+        ('array-length',
+         'const fn n() -> usize { 4 }\npub struct S([u8; n()]);\n'
+         'pub fn use_s(_: S) -> u8 { 1 }\n',
+         'const fn n() -> usize { 8 }\npub struct S([u8; n()]);\n'
+         'pub fn use_s(_: S) -> u8 { 1 }\n',
+         'branches::use_s'),
+        ('enum-discriminant',
+         'const fn d() -> isize { 1 }\npub enum E { A = d() }\n'
+         'pub fn use_e(_: E) -> u8 { 1 }\n',
+         'const fn d() -> isize { 2 }\npub enum E { A = d() }\n'
+         'pub fn use_e(_: E) -> u8 { 1 }\n',
+         'branches::use_e'),
+    ]:
+        src.write_text(before_src)
+        snap = json.loads(invoke(root, 'analyze', '--json'))
+        src.write_text(after_src)
+        impact = plan(root, '--since', save(tmp / f'b6-{name}.json', snap))['plan']['invalidation']
+        require(affected in impact['invalidated'],
+                f'B6 {name}: missed invalidation of {affected} (got {impact})')
+    # T2: plain literal & resolved literal-const arithmetic stays clean (not incomplete),
+    # and #[expect(...)] is an inert lint attribute.
+    src.write_text(
+        'const BASE: usize = 16 * 1024 * 1024;\n'
+        'const OVERLAP: usize = BASE * 15 / 100;\n'
+        'pub struct Buf([u8; OVERLAP]);\n'
+        '#[expect(dead_code)]\n'
+        'pub fn pure_fn(x: u8) -> u8 { x }\n'
+    )
+    clean_const = json.loads(invoke(root, 'analyze', '--json'))
+    require(not clean_const['incomplete'], f'T2 plain literal const flagged incomplete: {clean_const["issues"]}')
+    require(clean_const['units']['branches::pure_fn']['status'] == 'supported',
+            f'#[expect] broke supported status: {clean_const["units"]["branches::pure_fn"]}')
+    # Impl/trait header (including where clauses) and associated consts change configuration / flag non-literal exprs.
+    src.write_text('pub struct W<T>(T);\nimpl<T> W<T> { pub fn id(&self) -> u8 { 1 } }\n')
+    impl_before = json.loads(invoke(root, 'analyze', '--json'))
+    src.write_text('pub struct W<T>(T);\nimpl<T: Copy> W<T> { pub fn id(&self) -> u8 { 1 } }\n')
+    impl_after = json.loads(invoke(root, 'analyze', '--json'))
+    require(impl_before['configuration'] != impl_after['configuration'],
+            'impl header edit did not change configuration hash')
+    src.write_text('pub struct W<T>(T);\nimpl<T> W<T> where T: Copy { pub fn id(&self) -> u8 { 1 } }\n')
+    impl_where = json.loads(invoke(root, 'analyze', '--json'))
+    require(impl_before['configuration'] != impl_where['configuration'],
+            'impl where-clause edit did not change configuration hash')
+    src.write_text('pub trait Tr<T> { fn id(&self) -> u8; }\n')
+    tr_before = json.loads(invoke(root, 'analyze', '--json'))
+    src.write_text('pub trait Tr<T> where T: Copy { fn id(&self) -> u8; }\n')
+    tr_where = json.loads(invoke(root, 'analyze', '--json'))
+    require(tr_before['configuration'] != tr_where['configuration'],
+            'trait where-clause edit did not change configuration hash')
+    src.write_text('const fn c() -> usize { 1 }\npub struct W;\nimpl W { pub const N: usize = c(); }\n')
+    assoc_const = json.loads(invoke(root, 'analyze', '--json'))
+    require(any('associated const' in f['evidence'] for f in assoc_const['issues'].get('src/lib.rs', [])),
+            f'non-literal associated const not flagged: {assoc_const["issues"]}')
+    print('PASS hidden dependencies, shadowing, B6 non-body const checks and test-aware proof order')
 
 
 def static(root, tmp):
