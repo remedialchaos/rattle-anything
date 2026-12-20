@@ -1,5 +1,6 @@
 """Local control fixtures, never qualification evidence."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'feasibility' / d) for d in ('qualification', 'self')]
 from checks import budget, check_m1, digest
 import decision
+import probe
 import record
 import wire
 from authority import Ledger
@@ -298,6 +300,62 @@ class Controls(unittest.TestCase):
                 report_path.write_text(json.dumps(report_data | dict(builds=bad_builds)))
                 with self.assertRaisesRegex(ValueError, 'incomplete final log'):
                     decision.assess(folder)
+
+    def test_probe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = {}
+            for name in ('approval', 'seed', 'credentials'):
+                p = root / name
+                p.write_text('canary')
+                cfg[name] = str(p)
+            for name in ('verifier', 'cache', 'receipt'):
+                d = root / name
+                d.mkdir()
+                (d / 'item').write_text('canary')
+                cfg[name] = str(d)
+            cfg['uid'] = 62000
+
+            # Root UID and mismatched UID must be rejected.
+            with mock.patch('os.geteuid', return_value=0):
+                with self.assertRaisesRegex(ValueError, 'wrong probe identity'):
+                    probe.probe(cfg | {'uid': 0})
+            with mock.patch('os.geteuid', return_value=62001):
+                with self.assertRaisesRegex(ValueError, 'wrong probe identity'):
+                    probe.probe(cfg)
+
+            # Relative path and symlink must be rejected.
+            with mock.patch('os.geteuid', return_value=62000):
+                with self.assertRaisesRegex(ValueError, 'missing or indirect object'):
+                    probe.probe(cfg | {'approval': 'relative/path'})
+                link = root / 'link'
+                link.symlink_to(root / 'approval')
+                with self.assertRaisesRegex(ValueError, 'missing or indirect object'):
+                    probe.probe(cfg | {'approval': str(link)})
+
+            # Non-owner UID with denied W_OK everywhere and denied R_OK on seed/credentials passes.
+            def fake_access(path, mode, effective_ids=False):
+                return False
+
+            with mock.patch('os.geteuid', return_value=62000), \
+                 mock.patch('os.access', side_effect=fake_access):
+                out = probe.probe(cfg)
+                self.assertEqual(out['uid'], 62000)
+                self.assertEqual(out['access'], 'denied')
+                self.assertEqual(out['promotion'], 'blocked')
+
+            # Readable seed must fail.
+            with mock.patch('os.geteuid', return_value=62000), \
+                 mock.patch('os.access', side_effect=lambda p, m, effective_ids=False: m == os.R_OK and str(p) == cfg['seed']):
+                with self.assertRaisesRegex(ValueError, 'seed: readable'):
+                    probe.probe(cfg)
+
+            # Mutable child in cache directory must fail.
+            child = str(Path(cfg['cache']) / 'item')
+            with mock.patch('os.geteuid', return_value=62000), \
+                 mock.patch('os.access', side_effect=lambda p, m, effective_ids=False: str(p) == child):
+                with self.assertRaisesRegex(ValueError, 'cache: mutable child'):
+                    probe.probe(cfg)
 
     def test_wire(self):
         with tempfile.TemporaryDirectory() as tmp:
