@@ -15,6 +15,7 @@ LEFT = 'branches::api::left'
 def invalidation(old, current):
     before, after = old['units'], current['units']
     keys = before.keys() | after.keys()
+    mode = current.get('analysis_mode', 'syntax')
 
     def signature(unit):
         return unit['digest'].encode('utf-8'), set(unit['dependencies'])
@@ -22,14 +23,44 @@ def invalidation(old, current):
     changed = {key for key in keys if key not in before or key not in after
                or signature(before[key]) != signature(after[key])}
     reason = None
-    if old['feature_id'] != current['feature_id']:
+    if (old['feature_id'] != current['feature_id']
+            or old.get('default_features', True) != current.get('default_features', True)):
         reason = 'feature set changed'
     elif old['configuration'] != current['configuration']:
         reason = 'manifest, lock, build or module context changed'
-    elif (old['incomplete'] or current['incomplete']) and (changed or old['revision'] != current['revision']):
-        reason = 'possible hidden edges in old or new inventory'
+    elif mode == 'syntax':
+        if (old['incomplete'] or current['incomplete']) and (changed or old['revision'] != current['revision']):
+            reason = 'possible hidden edges in old or new inventory'
+    else:
+        old_haz = bool((old.get('resolution') or {}).get('package_wide_hazards', ['missing']))
+        new_haz = bool((current.get('resolution') or {}).get('package_wide_hazards', ['missing']))
+        if (old_haz or new_haz) and (changed or old['revision'] != current['revision']):
+            reason = 'package-wide unresolved hazard in old or new inventory'
     if reason:
         return dict(scope='package', reason=reason, changed=sorted(changed), invalidated=sorted(keys))
+
+    if mode == 'metadata':
+        if not changed and old['revision'] == current['revision']:
+            return dict(scope='callers', reason='changed units and their transitive callers in either snapshot',
+                        changed=[], invalidated=[])
+        catalog = current['catalog']
+        def has_unknown(unit):
+            return any(catalog.get(f['rule'], {}).get('severity') == 'unknown' for f in unit['findings'])
+        uncertain = {k for k in keys if (k in before and has_unknown(before[k]))
+                     or (k in after and has_unknown(after[k]))}
+        affected = changed | uncertain
+        while True:
+            callers = {key for units in (before, after) for key, unit in units.items()
+                       if affected.intersection(unit['dependencies'])}
+            if callers <= affected:
+                break
+            affected.update(callers)
+        if not uncertain:
+            return dict(scope='callers', reason='changed units and their transitive callers in either snapshot',
+                        changed=sorted(changed), invalidated=sorted(affected))
+        return dict(scope='callers_and_uncertain',
+                    reason='changed units, units with unresolved edges/dispatch/macros, and their transitive callers',
+                    changed=sorted(changed), invalidated=sorted(affected))
 
     # Fixed point over both snapshots, independent of planner traversal order.
     affected = changed.copy()
@@ -119,6 +150,60 @@ def rollback(tmp, reference, candidate):
     print('PASS default and shadow fail closed, Rust rollback, restored default')
 
 
+def check_metadata_oracle(tmp, cli):
+    ws_fixture = Path(__file__).resolve().parent / 'fixtures/workspace'
+    if not ws_fixture.exists():
+        return
+    ws = shutil.copytree(ws_fixture, tmp / 'meta-ws')
+    snap = tmp / 'meta-old.json'
+
+    def meta_plan(*args):
+        result = subprocess.run(
+            [cli, 'plan', ws, '--package', 'app-lib', '--metadata', *args, '--json'],
+            capture_output=True, timeout=30,
+        )
+        if result.returncode:
+            raise RuntimeError(f'metadata plan {args}: exit {result.returncode}: {result.stderr[:500]!r}')
+        return result.stdout
+
+    base = json.loads(meta_plan())
+    cases_meta = []
+    # 1. Unchanged
+    cases_meta.append(('meta-unchanged', base))
+    # 2. Clean single-unit digest change -> scope=callers
+    edited = deepcopy(base)
+    d = edited['units']['math-ops::double_meter']['digest']
+    edited['units']['math-ops::double_meter']['digest'] = ('1' if d[0] == '0' else '0') + d[1:]
+    cases_meta.append(('meta-clean-callers', edited))
+    # 3. Uncertain unit present -> scope=callers_and_uncertain
+    unc = deepcopy(edited)
+    unc['units']['app-lib::caller_fast']['findings'].append(
+        {'rule': 'dispatch', 'line': 1, 'evidence': 'synthetic unknown'}
+    )
+    cases_meta.append(('meta-uncertain', unc))
+    # 4. Package-wide hazard -> scope=package
+    haz = deepcopy(edited)
+    haz['resolution']['package_wide_hazards'] = ['impl_Drop:app-lib:1']
+    cases_meta.append(('meta-hazard', haz))
+    # 5. default_features change -> scope=package
+    ndf = deepcopy(base)
+    ndf['default_features'] = False
+    cases_meta.append(('meta-default-features', ndf))
+
+    for name, old in cases_meta:
+        snap.write_text(json.dumps(old, ensure_ascii=False), encoding='utf-8')
+        expected = deepcopy(base)
+        expected['plan']['invalidation'] = invalidation(old, base)
+        raw = meta_plan('--since', snap)
+        actual = json.loads(raw)
+        if actual != expected:
+            raise AssertionError(
+                f"{name}: metadata oracle mismatch, expected {expected['plan']['invalidation']}, "
+                f"got {actual['plan'].get('invalidation')}"
+            )
+    print(f'PASS {len(cases_meta)} metadata snapshot oracle cases')
+
+
 def check(tmp, reference, candidate=None):
     root = shutil.copytree(FIXTURE, tmp / 'branches')
     snapshot = tmp / 'old.json'
@@ -175,6 +260,7 @@ def check(tmp, reference, candidate=None):
     compare('generated-batch', before, after)
     if candidate:
         rollback(tmp, reference, candidate)
+        check_metadata_oracle(tmp, candidate)
     print(f'PASS {count + 3} snapshot cases: reference oracle' +
           (' and exact default/rust/shadow/rattle stdout' if candidate else ''))
 

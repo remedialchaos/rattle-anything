@@ -14,14 +14,14 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   --version
   interfaces --json
   migrate-recording PUBLIC.json --json
-  analyze PACKAGE [--package NAME] [--features A,B] [--json]
+  analyze PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--json]
   adapter analyze python-calendar|js-leap|go-leap|c-leap SOURCE [--json]
   adapter record python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH [--json]
   adapter qualify python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH --tree PATH [--json]
-  plan PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
-  diff PACKAGE [--package NAME] [--features A,B] --since SNAPSHOT.json [--engine rust|shadow|rattle] [--json]
-  migrate PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
-  rollback PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
+  plan PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
+  diff PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] --since SNAPSHOT.json [--engine rust|shadow|rattle] [--json]
+  migrate PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
+  rollback PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
   bench REF_CLI CANDIDATE_CLI MANIFEST OUTPUT CGROUP --freeze SHA256
   apply (refuses live caller edits without explicit operator switch authorization)
   harness PACKAGE [--package NAME] --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
@@ -42,7 +42,7 @@ UNIT: clamp_percent, checked_percent, count_nonzero, or an M14 PKG::MOD::FN key 
   record --work PATH --unit NAME [--json]
   report --work PATH [--json]
 NAME: clamp_percent, count_nonzero or all
-Use trusted local checkouts only. Doctor checks prerequisites, not proofs.";
+Use trusted local checkouts only (--metadata invokes cargo and rustc). Doctor checks prerequisites, not proofs.";
 
 #[derive(Default, Debug)]
 struct Args {

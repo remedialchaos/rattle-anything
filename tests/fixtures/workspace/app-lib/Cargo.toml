@@ -1,0 +1,12 @@
+[package]
+name = "app-lib"
+version = "0.1.0"
+edition.workspace = true
+publish = false
+
+[dependencies]
+core-types = { path = "../core-types" }
+math-ops = { path = "../math-ops" }
+
+[dev-dependencies]
+core-types = { path = "../core-types", features = ["dev_only"] }

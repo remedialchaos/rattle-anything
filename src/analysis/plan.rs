@@ -54,15 +54,31 @@ fn load<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, String> {
 #[derive(Deserialize)]
 struct Snapshot {
     catalog_version: Option<u32>,
+    #[serde(default)]
+    analysis_mode: AnalysisMode,
+    #[serde(default)]
+    resolution: Option<ResolutionSummary>,
     #[serde(flatten)]
     inventory: Inventory,
 }
 
-fn changes(s: &Inventory, snap: Snapshot, engine: difference::Engine) -> Result<Changes, String> {
+fn changes(
+    s: &Inventory,
+    analysis_mode: AnalysisMode,
+    resolution: Option<&ResolutionSummary>,
+    snap: Snapshot,
+    engine: difference::Engine,
+) -> Result<Changes, String> {
     if snap.catalog_version != Some(CATALOG_VERSION) {
         return Err(format!(
             "incompatible snapshot: expected catalog_version {CATALOG_VERSION}, got {:?}; regenerate snapshot",
             snap.catalog_version
+        ));
+    }
+    if snap.analysis_mode != analysis_mode {
+        return Err(format!(
+            "incompatible snapshot: expected analysis_mode {:?}, got {:?}",
+            analysis_mode, snap.analysis_mode
         ));
     }
     let old = snap.inventory;
@@ -93,16 +109,30 @@ fn changes(s: &Inventory, snap: Snapshot, engine: difference::Engine) -> Result<
             changed.insert(key.clone());
         }
     }
-    let widen = if old.feature_id != s.feature_id {
+    let widen = if old.feature_id != s.feature_id || old.default_features != s.default_features {
         Some("feature set changed")
     } else if old.configuration != s.configuration {
         Some("manifest, lock, build or module context changed")
-    } else if (s.incomplete || old.incomplete)
-        && (s.revision != old.revision || !changed.is_empty())
-    {
-        Some("possible hidden edges in old or new inventory")
+    } else if analysis_mode == AnalysisMode::Syntax {
+        if (s.incomplete || old.incomplete) && (s.revision != old.revision || !changed.is_empty()) {
+            Some("possible hidden edges in old or new inventory")
+        } else {
+            None
+        }
     } else {
-        None
+        let old_hazards = snap
+            .resolution
+            .as_ref()
+            .map(|r| !r.package_wide_hazards.is_empty())
+            .unwrap_or(true);
+        let new_hazards = resolution
+            .map(|r| !r.package_wide_hazards.is_empty())
+            .unwrap_or(true);
+        if (old_hazards || new_hazards) && (s.revision != old.revision || !changed.is_empty()) {
+            Some("package-wide unresolved hazard in old or new inventory")
+        } else {
+            None
+        }
     };
     if let Some(reason) = widen {
         return Ok(Changes {
@@ -118,6 +148,54 @@ fn changes(s: &Inventory, snap: Snapshot, engine: difference::Engine) -> Result<
         for dep in &unit.dependencies {
             callers.entry(dep.clone()).or_default().insert(key.clone());
         }
+    }
+    if analysis_mode == AnalysisMode::Metadata {
+        if changed.is_empty() && s.revision == old.revision {
+            return Ok(Changes {
+                scope: "callers",
+                reason: "changed units and their transitive callers in either snapshot",
+                changed,
+                invalidated: Set::new(),
+            });
+        }
+        let catalog = catalog::catalog();
+        let has_unknown = |unit: &Unit| {
+            unit.findings
+                .iter()
+                .any(|f| catalog.get(f.rule.as_str()).map(|r| r.severity) == Some(Status::Unknown))
+        };
+        let uncertain: Set = all
+            .iter()
+            .filter(|k| {
+                old.units.get(*k).is_some_and(has_unknown)
+                    || s.units.get(*k).is_some_and(has_unknown)
+            })
+            .cloned()
+            .collect();
+        let mut invalidated = changed.clone();
+        invalidated.extend(uncertain.iter().cloned());
+        let mut queue: VecDeque<_> = invalidated.iter().cloned().collect();
+        while let Some(k) = queue.pop_front() {
+            for caller in callers.get(&k).into_iter().flatten() {
+                if invalidated.insert(caller.clone()) {
+                    queue.push_back(caller.clone())
+                }
+            }
+        }
+        if uncertain.is_empty() {
+            return Ok(Changes {
+                scope: "callers",
+                reason: "changed units and their transitive callers in either snapshot",
+                changed,
+                invalidated,
+            });
+        }
+        return Ok(Changes {
+            scope: "callers_and_uncertain",
+            reason: "changed units, units with unresolved edges/dispatch/macros, and their transitive callers",
+            changed,
+            invalidated,
+        });
     }
     let mut invalidated = changed.clone();
     let mut queue: VecDeque<_> = changed.iter().cloned().collect();
@@ -238,12 +316,14 @@ fn groups(s: &Inventory) -> Vec<Group> {
 
 pub(super) fn build(
     s: &Inventory,
+    analysis_mode: AnalysisMode,
+    resolution: Option<&ResolutionSummary>,
     since: Option<&str>,
     routes: Option<&str>,
     engine: difference::Engine,
 ) -> Result<Plan, String> {
     let invalidation = since
-        .map(|path| changes(s, load(path)?, engine))
+        .map(|path| changes(s, analysis_mode, resolution, load(path)?, engine))
         .transpose()?;
     let routes = routes.map(load::<Routes>).transpose()?;
     if let Some(r) = &routes

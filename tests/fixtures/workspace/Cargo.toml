@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["core-types", "math-ops", "app-lib", "extra-sibling"]
+
+[workspace.package]
+edition = "2024"

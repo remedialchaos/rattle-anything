@@ -297,6 +297,7 @@ pub(super) fn scan(root: &Path, features: Set) -> Result<Inventory, String> {
             library,
             target: target.clone(),
             revision: String::new(),
+            default_features: true,
             feature_id: identity(&features),
             features,
             configuration: String::new(),
