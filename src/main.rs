@@ -17,7 +17,12 @@ const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   adapter analyze python-calendar|js-leap|go-leap|c-leap SOURCE [--json]
   adapter record python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH [--json]
   adapter qualify python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH --tree PATH [--json]
-  plan PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json [--engine rust|shadow|rattle]] [--routes METRICS.json] [--json]
+  plan PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
+  diff PACKAGE [--package NAME] [--features A,B] --since SNAPSHOT.json [--engine rust|shadow|rattle] [--json]
+  migrate PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
+  rollback PACKAGE [--package NAME] [--features A,B] [--since SNAPSHOT.json] [--routes METRICS.json] [--json]
+  bench REF_CLI CANDIDATE_CLI MANIFEST OUTPUT CGROUP --freeze SHA256
+  apply (refuses live caller edits without explicit operator switch authorization)
   harness PACKAGE [--package NAME] --unit PACKAGE::MODULE::FUNCTION [--seed U64 | --holdout FROZEN_FILE] [--features A,B]
   new DIRECTORY --requirements FILE [--tree PATH --work PATH] [--json]
   audit DIRECTORY [--symbol TARGET::FUNCTION] [--tree PATH --work PATH] [--json]
@@ -160,9 +165,27 @@ fn main() -> ExitCode {
         eprintln!("cannot launch source adapter: {err}");
         return ExitCode::FAILURE;
     }
+    if args.first().is_some_and(|s| s == "bench") {
+        let err = Command::new("python3")
+            .arg("-B")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/feasibility/qualification/pilot.py"
+            ))
+            .args(&args[1..])
+            .exec();
+        eprintln!("cannot launch benchmark runner: {err}");
+        return ExitCode::FAILURE;
+    }
+    if args.first().is_some_and(|s| s == "apply") {
+        eprintln!(
+            "promotion blocked: caller switch requires explicit operator authorization; use plan --routes or migrate to inspect qualified boundaries"
+        );
+        return ExitCode::FAILURE;
+    }
     if matches!(
         args.first().map(String::as_str),
-        Some("analyze" | "plan" | "harness")
+        Some("analyze" | "plan" | "diff" | "migrate" | "rollback" | "harness")
     ) {
         return match analysis::run(&args) {
             Ok(()) => ExitCode::SUCCESS,

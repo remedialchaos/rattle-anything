@@ -83,12 +83,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut json = false;
     while let Some(flag) = it.next() {
         match (command.as_str(), flag.as_str()) {
-            ("plan" | "analyze", "--json") if !json => {
+            ("plan" | "analyze" | "diff" | "migrate" | "rollback", "--json") if !json => {
                 json = true;
                 continue;
             }
             (_, "--features" | "--package")
             | ("plan", "--since" | "--routes" | "--engine")
+            | ("diff", "--since" | "--engine")
+            | ("migrate", "--since" | "--routes" | "--engine")
+            | ("rollback", "--since" | "--routes")
             | ("harness", "--unit" | "--seed" | "--holdout") => {}
             _ => return Err(format!("unexpected option: {flag}")),
         }
@@ -126,18 +129,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
         };
         return harness(&inventory, key, batch);
     }
-    let plan = if command == "plan" {
+    let plan = if matches!(command.as_str(), "plan" | "diff" | "migrate" | "rollback") {
+        if command == "diff" && !options.contains_key("--since") {
+            return Err("diff requires --since SNAPSHOT.json".into());
+        }
         if options.contains_key("--engine")
             && !options.contains_key("--since")
             && !options.contains_key("--routes")
         {
             return Err("--engine requires --since or --routes".into());
         }
+        let engine = if command == "rollback" {
+            difference::Engine::select(Some("rust"))?
+        } else {
+            difference::Engine::select(options.get("--engine").copied())?
+        };
         Some(plan::build(
             &inventory,
             options.get("--since").copied(),
             options.get("--routes").copied(),
-            difference::Engine::select(options.get("--engine").copied())?,
+            engine,
         )?)
     } else {
         None
