@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.difference.crate.given use different-given
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub different {𝓁} : different-given {𝓁, _}
+different = record {
+  loop-left = λ now.
+      (length now.left.now ≡ length now.right.now)
+      × (now.left.now ≡ now.right.now → now.args.left.now ≡ now.args.right.now)
+      × (now.args.left.now ≡ now.args.right.now → now.left.now ≡ now.right.now);
+  loop-left-measure = λ now. length now.left;
+}

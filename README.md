@@ -35,3 +35,11 @@ The plan is read-only. The demo commands record **Rust only**. For a smaller che
 A replay answers “Did these inputs produce the same results?” A proof answers “Does this implementation satisfy this contract under these assumptions?” Changing the cap and its contract to 99 passed its own proof. Replay caught the wrong answer at input 100. That is why the CLI reports these results separately.
 
 The design takes inspiration from [Rust Anything](https://github.com/erkamyaman/rust-anything) and is independent of that project and of Anthropic. [Rattle](https://github.com/anthropics/rattle) is an unaudited research preview. This prototype is for trusted research workloads, not production deployment or verification of untrusted code.
+
+### M10–M12 local checks
+
+Run `python3 -B tests/check-qualification.py` on Linux with Python 3.11+ and
+OpenSSL 3. The [local verification runbook](feasibility/qualification/README.md)
+covers the two M1 builds, separate record proof, isolated host drills and
+workload measurements. These checks do not authorize promotion or change the
+M8 pin. See the [production gates](ROADMAP.md#production-qualification-proposal).

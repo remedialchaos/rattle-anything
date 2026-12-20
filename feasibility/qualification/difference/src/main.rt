@@ -1,0 +1,36 @@
+use std::io::{self, Read};
+
+#[total]
+fn different(mut left: &[u8], mut right: &[u8]) -> bool
+    requires width { length left.now ≡ length right.now }
+    ensures same { left.now ≡ right.now → result ≡ false }
+    ensures changed { left.now ≢ right.now → result ≡ true }
+{
+    while let [first, rest @ ..] = left {
+        if let [other, tail @ ..] = right {
+            if *first != *other { return true; }
+            right = tail;
+        }
+        left = rest;
+    }
+    false
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut input = Vec::new();
+    if io::stdin().read_to_end(&mut input).is_err() { return 1; }
+    let mut data = input.as_slice();
+    let mut out = Vec::new();
+    while data.len() >= 128 {
+        let (row, next) = data.split_at(128);
+        let (old, new) = row.split_at(64);
+        out.push(if different(old, new) { 1 } else { 0 });
+        data = next;
+    }
+    if data.len() != 0 { return 2; }
+    match io::write_all(1, out.as_slice()) {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
+}

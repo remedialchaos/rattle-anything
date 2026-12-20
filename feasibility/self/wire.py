@@ -42,6 +42,14 @@ def check(binary: Path, seed: bytes) -> dict:
         edges.append((old, old[:i] + bytes([old[i] ^ 128]) + old[i + 1:]))
     run(*encode(edges))
 
+    # One changed position at a time, with an equal record after every probe
+    # to expose an accumulator that leaks across records.
+    probes = 0
+    for i in range(64):
+        pairs = [(old, old[:i] + bytes([value]) + old[i + 1:]) for value in range(256)]
+        run(*encode([row for pair in pairs for row in (pair, (old, old))]))
+        probes += len(pairs)
+
     rows = [fresh() for _ in range(4096)]
     batch, expected = encode(rows)
     run(*encode(rows + [fresh() for _ in range(4097)]))
@@ -54,5 +62,5 @@ def check(binary: Path, seed: bytes) -> dict:
     for data, output in (encode(rows[:1]), (batch, expected)):
         samples = [run(data, output) for _ in range(11)]
         timings[str(len(output))] = {'elapsed_ns': samples, 'median_ns': median(samples)}
-    return {'edge_rows': len(edges), 'seeded_rows': len(rows), 'multi_batch_rows': 8193,
+    return {'position_values': probes, 'edge_rows': len(edges), 'seeded_rows': len(rows), 'multi_batch_rows': 8193,
             'malformed_lengths': list(map(len, malformed)), 'roundtrip': timings}
