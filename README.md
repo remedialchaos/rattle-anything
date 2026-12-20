@@ -4,7 +4,27 @@
 
 Rattle Anything is an experimental Rust CLI for planning migrations and comparing a reference program with a checked Rattle implementation. It can inventory a Rust package, group dependency cycles, identify affected callers and generate typed Rust drivers without executing the inspected project. The manual port workflow adds reviewed drafts, a bounded repair loop and replay for three fixed examples: a clamp, a byte validator returning `Result` and a loop counting nonzero bytes. It does not translate arbitrary code or change callers.
 
-**[Install the source candidate](M9.md)** · [Six tutorials with failure and recovery](TUTORIALS.md) · [Versioned interfaces](M9.md#interface-contract) · [Upgrade from M8](M9.md#upgrade-without-inheriting-trust)
+**[Install from source](#install-from-source)** · [Six tutorials with failure and recovery](TUTORIALS.md) · [Versioned interfaces](M9.md#interface-contract) · [Upgrade from M8](M9.md#upgrade-without-inheriting-trust)
+
+## Install from source
+
+On Linux, use a trusted checkout, stable Rust (edition 2024), Bash, GNU coreutils and `/usr/bin/python3` (3.11+). Provision with `cargo fetch --locked` before working offline. For example, choose **one** install mode:
+
+```sh
+scripts/install.sh --offline --prefix "$HOME/.local" --workers-dir "$verified_workers"
+scripts/install.sh --offline --prefix "$HOME/.local" --no-workers
+scripts/install.sh --offline  # reuse both pinned workers already in ~/.local/bin
+```
+
+`--workers-dir` requires both pinned executables and replaces destination workers, including symlinks. `--no-workers` preserves zero, one or both valid workers and refuses invalid entries. It uses `--engine rust` for planning checks only: the installed CLI still defaults to Rattle. Pass `--engine rust` for `plan --since` and `plan --routes` without the corresponding worker. `--target-dir` overrides `CARGO_TARGET_DIR`; paths are relative to the caller. `--skip-smoke` skips live checks, not integrity verification.
+
+`doctor --json` adds `workers_ready` and per-worker `workers` reports (`ok`, `missing`, `mismatch`, digests and remediation) independently of the nine prerequisite checks. It inspects regular executable siblings of the real CLI, never PATH. Under trusted local writers this checks bytes, not mount, loader or execution support.
+
+The installer verifies the versioned bundle before publishing workers and then the CLI. Replacement is atomic per file, not across directories. After interruption a bundle or individual workers may already be installed; fix the cause and rerun with trusted inputs. For removal from a shared prefix, remove only `bin/rattle-anything`, workers you installed and no longer need, and the reported `share/rattle-anything/<bundle_id>` if unused. Never remove the shared prefix or preserved workers.
+
+[CI](.github/workflows/ci.yml) runs on main pushes and pull requests. It provisions Ubuntu 24.04, system Python with PyYAML, sandbox tools and Cargo dependencies before offline checks. Local release acceptance additionally runs `tests/check-doctor-workers.py CLI --require-worker`, `tests/check-install.py --workers-dir DIR --offline` and `tests/check-relocatable.py CLI --require-worker --delete-checkout` with the verified pair. Baseline comparisons, delegated cgroup budgets, off-host evidence and live Rattle proofs need separate infrastructure.
+
+## Relocatable CLI
 
 `rattle-anything` (`0.1.0`) is self-contained and relocatable: it embeds its versioned helper asset bundle (`rattle-anything/assets-v1`) verified by compile-time SHA-256 digest and runs without the original source checkout or `.git`. Install sibling helper assets into a prefix with `rattle-anything assets install <prefix>/share/rattle-anything` (or verify with `rattle-anything assets verify`), or run the standalone binary directly via its digest-verified cache/ephemeral bundle. CLI-launched helper workflows record `revision: "bundle:<sha256>"` over the CLI sources and bundled assets. It uses the M11 full-record proved `rattle-difference` binary (`f417feb5…`) by default for `plan --since` digest comparisons when installed alongside the CLI. Use `--engine shadow` to compare both implementations or `--engine rust` for instant rollback (missing or modified worker binaries are refused without silent fallback).
 

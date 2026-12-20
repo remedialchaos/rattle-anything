@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 mod analysis;
 mod assets;
 mod doctor;

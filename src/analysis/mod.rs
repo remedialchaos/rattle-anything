@@ -16,6 +16,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(crate) const DIFFERENCE_VERDICT: &str = difference::VERDICT;
+pub(crate) const BUDGET_VERDICT: &str = budget::VERDICT;
+
 type Set = BTreeSet<String>;
 type Map<T> = BTreeMap<String, T>;
 pub(crate) const SCHEMA: &str = "rattle-anything/rust-v1";

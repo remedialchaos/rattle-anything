@@ -9,7 +9,7 @@ use std::{
 
 const RECORD_WIDTH: usize = 24;
 // Frozen M8/M11 proved budget classifier (classify_budget + read_u64_le: #[total]).
-const VERDICT: &str = "4e28422bf6e55ecb71a27c2825bf976fff87e9b247ff042d281240b067c133ad";
+pub(crate) const VERDICT: &str = "4e28422bf6e55ecb71a27c2825bf976fff87e9b247ff042d281240b067c133ad";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Verdict {

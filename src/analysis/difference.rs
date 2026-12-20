@@ -11,7 +11,7 @@ const WIDTH: usize = 64;
 // Frozen M11 full-record comparator (different: #[total], 64-byte slice equality
 // and termination). Do not take a replacement pin from the inspected package,
 // CLI, environment, or a mutable local proof report.
-const VERDICT: &str = "f417feb516b7b0877a7590ce0ce5a883e9be6779d1e57d6e1e5da497ba4df921";
+pub(crate) const VERDICT: &str = "f417feb516b7b0877a7590ce0ce5a883e9be6779d1e57d6e1e5da497ba4df921";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Engine {

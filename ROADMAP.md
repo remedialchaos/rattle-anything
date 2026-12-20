@@ -447,8 +447,8 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | [M15](#m15-opt-in-type-resolved-rust-analysis) | Opt-in `--metadata` / compiler type resolution alongside the zero-execution default | Passed locally (2026-12-20) |
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Passed locally (2026-12-20) |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Passed locally (2026-12-20) |
-| [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Passed locally |
-| [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Planned |
+| [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Passed locally (2026-12-20) |
+| [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Local gates passed; hosted CI pending |
 
 ### M14. General Rust-to-Rattle scaffolding
 
@@ -545,6 +545,8 @@ pinned Rust and Bazel tools. The suite retains the direct proof journal in WORK.
 ### M19. CI, `doctor` worker checks, and installer
 
 **Owner:** release engineering. **Depends on:** `0.1.0` CLI cutover. **Output:** automated GitHub Actions CI, `doctor` worker digest verification, and `scripts/install.sh`.
+
+**Local gates passed:** formatting, strict offline Clippy, locked Rust tests, workflow validation, interface and distribution checks, pinned-worker doctor, offline installation with both planning engines and deleted-checkout relocation with real workers. See [installation and acceptance](README.md#install-from-source). **Not complete:** hosted GitHub Actions CI is pending until pushed and verified green on a clean runner.
 
 1. Add a GitHub Actions workflow running `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the offline Python suites (`check-analysis`, `check-interfaces`, `check-adapters`, `check-qualification`, `check-dist`, and language adapter tests) on push and pull requests.
 2. Extend `rattle-anything doctor` to verify the presence and pinned SHA-256 digests of sibling `rattle-difference` and `rattle-budget` binaries, reporting actionable remediation when missing or mismatched.
