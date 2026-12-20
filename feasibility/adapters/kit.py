@@ -33,6 +33,7 @@ class Boundary:
     semantic_fault: tuple[bytes, bytes]
     witness: object
     wrong_answer: object
+    default_source: Path | None = None
 
 
 def record(port, source, cases, count, folder, name):

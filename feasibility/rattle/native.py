@@ -12,6 +12,7 @@ import sys
 from time import monotonic
 from uuid import uuid4
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_gate import digest, require
 from callers import impact
 from demo import PROJECT, revision, save

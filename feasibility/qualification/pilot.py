@@ -3,9 +3,11 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 from time import monotonic_ns
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checks import digest, require
 from record import IMAGE
 from workload import SIZES, corpus, exact, exercise, inventory, invoke, timed

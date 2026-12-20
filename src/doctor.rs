@@ -1,3 +1,4 @@
+use crate::assets;
 use std::{env, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 const PIN: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
@@ -28,9 +29,19 @@ fn git_matches(tree: &Path, args: &[&str], expected: &[u8]) -> bool {
 }
 
 fn levels(
-    [git, python, rust, bazel, root, pinned, clean, compiler]: [bool; 8],
+    [
+        git,
+        python,
+        helper_assets,
+        rust,
+        bazel,
+        root,
+        pinned,
+        clean,
+        compiler,
+    ]: [bool; 9],
 ) -> (bool, bool, bool) {
-    let analysis = git && python;
+    let analysis = git && python && helper_assets;
     let source = analysis && rust;
     let verified = source && bazel && root && pinned && clean && compiler;
     (analysis, source, verified)
@@ -53,11 +64,17 @@ pub fn run(tree: Option<&Path>, json: bool) {
     let python = available(
         "python3",
         &[
+            "-I",
+            "-S",
             "-B",
             "-c",
             "import sys; sys.exit(sys.version_info < (3, 11))",
         ],
     );
+    let asset_info = assets::inspect();
+    let helper_assets = asset_info.ok;
+    let assets_source = asset_info.source.as_str();
+    let assets_bundle = assets::BUNDLE_ID;
     let rust = available("rustc", &["--edition=2024", "--print=cfg"]);
     // Bazelisk can download a distribution even for a version query.
     let bazel = env::var_os("PATH")
@@ -70,6 +87,7 @@ pub fn run(tree: Option<&Path>, json: bool) {
     let checks = [
         ("git", git),
         ("python3>=3.11", python),
+        ("helper-assets", helper_assets),
         ("rustc-edition-2024", rust),
         ("bazel-on-PATH", bazel),
         ("--tree-upstream-root", root.is_some()),
@@ -80,16 +98,16 @@ pub fn run(tree: Option<&Path>, json: bool) {
     let (analysis, source, verified) = levels(checks.map(|(_, ok)| ok));
     let state = readiness(analysis, source, verified);
     if json {
-        // Keys and strings are fixed literals, never paths or subprocess output.
+        // Keys and strings are fixed literals or bundle IDs, never paths or subprocess output.
         let fields = checks
             .map(|(name, ok)| format!(r#""{name}":{ok}"#))
             .join(",");
         println!(
-            r#"{{"schema":"rattle-anything/doctor-v1","status":"{state}","analysis_ready":{analysis},"source_ready":{source},"verified_ready":{verified},"pin":"{PIN}","checks":{{{fields}}},"note":"{NOTE}"}}"#
+            r#"{{"schema":"rattle-anything/doctor-v1","status":"{state}","analysis_ready":{analysis},"source_ready":{source},"verified_ready":{verified},"pin":"{PIN}","assets_bundle":"{assets_bundle}","assets_source":"{assets_source}","checks":{{{fields}}},"note":"{NOTE}"}}"#
         );
     } else {
         println!(
-            "{state}: analysis={analysis} source={source} verified={verified}\nExpected upstream: {PIN}"
+            "{state}: analysis={analysis} source={source} verified={verified}\nExpected upstream: {PIN}\nAssets: {assets_bundle} ({assets_source})"
         );
         for (name, ok) in checks {
             println!("{} {name}", if ok { "ok" } else { "missing or invalid" });
@@ -100,18 +118,18 @@ pub fn run(tree: Option<&Path>, json: bool) {
 
 #[test]
 fn each_prerequisite_limits_readiness() {
-    assert_eq!(levels([true; 8]), (true, true, true));
+    assert_eq!(levels([true; 9]), (true, true, true));
     assert_eq!(readiness(true, true, true), "verified-ready");
-    for index in 0..8 {
-        let mut checks = [true; 8];
+    for index in 0..9 {
+        let mut checks = [true; 9];
         checks[index] = false;
         let (analysis, source, verified) = levels(checks);
         assert!(!verified);
         assert_eq!(
             readiness(analysis, source, verified),
             match index {
-                0 | 1 => "unavailable",
-                2 => "analysis-only",
+                0..=2 => "unavailable",
+                3 => "analysis-only",
                 _ => "missing-toolchain",
             }
         );

@@ -1,10 +1,22 @@
 """Pinned local Bazel invocation and the fixed pilots' publication checks."""
 from hashlib import file_digest
+import json
 
 
 def require(ok, reason):
     if not ok:
         raise ValueError(reason)
+
+
+def strict(raw):
+    def unique(pairs):
+        obj = dict(pairs)
+        require(len(obj) == len(pairs), 'duplicate JSON key')
+        return obj
+
+    def invalid(_):
+        raise ValueError('non-finite JSON number')
+    return json.loads(raw.decode('utf-8'), object_pairs_hook=unique, parse_constant=invalid)
 
 
 def snapshot(root):

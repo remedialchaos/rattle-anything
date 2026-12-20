@@ -4,7 +4,7 @@ Start with setup, then pick a section. Run its blocks in order in the same **Bas
 
 ## Setup
 
-Use Linux, Git, Python 3.11+ and the ordinary CLI built from this checkout ([M1](M1.md#quick-start-without-rattle)). Set `cli` to its absolute path if it isn't on `PATH`. Start from a clean checkout: even staging a valid proposal checks the source revision. Use a private, executable scratch filesystem outside both repositories. Start again with fresh scratch to repeat a tutorial.
+Use Linux, Git, Python 3.11+ and the `rattle-anything` CLI (either installed in a relocatable prefix or built from this checkout; see [M1](M1.md#quick-start-without-rattle)). Set `cli` to its absolute path if it isn't on `PATH`. CLI runs execute from their digest-verified asset bundle (`revision: "bundle:<sha256>"`) without requiring a live `.git` checkout; direct Python runs inside the source tree still require a clean checkout. Use a private, executable scratch filesystem outside the verified asset bundle and target repositories. Start again with fresh scratch to repeat a tutorial.
 
 ```bash
 set -euo pipefail

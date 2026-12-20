@@ -11,6 +11,7 @@ import sys
 from time import monotonic
 from uuid import UUID, uuid4
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_gate import digest, require
 from demo import PROJECT, revision, save
 from emit import check_tree

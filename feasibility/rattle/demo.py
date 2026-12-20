@@ -2,15 +2,19 @@
 import argparse
 from contextlib import contextmanager
 import fcntl
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
 from uuid import uuid4, UUID
 
-from build_gate import digest, require, snapshot
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_gate import digest, require, snapshot, strict
 from controls import check_controls
 from emit import PIN, HERE, check_tree, emit
 from proof import CRATES, Proof, hashes
@@ -26,13 +30,66 @@ require(POLICY['upstream'] == PIN and POLICY['scope'] == 'exploratory'
 ERRORS = (OSError, ValueError, subprocess.SubprocessError)
 
 
+def _bundle_revision():
+    expected = os.environ.get('RATTLE_ANYTHING_BUNDLE_DIGEST', '')
+    require(bool(re.fullmatch('[0-9a-f]{64}', expected)), 'missing verified bundle digest')
+    require(not PROJECT.is_symlink() and PROJECT.is_dir(), 'invalid bundle directory')
+    manifest_path = PROJECT / 'bundle-manifest.json'
+    require(not manifest_path.is_symlink() and manifest_path.is_file()
+            and manifest_path.stat().st_nlink == 1, 'missing or aliased bundle manifest')
+    manifest = strict(manifest_path.read_bytes())
+    require(isinstance(manifest, dict) and set(manifest) == {
+        'schema', 'release', 'cli_source_digest', 'bundle_digest', 'bundle_id', 'files'
+    }, 'unexpected bundle manifest fields')
+    require(manifest['schema'] == INTERFACES['assets'], 'unexpected bundle manifest schema')
+    require(manifest['release'] == INTERFACES['release'], 'unexpected bundle manifest release')
+    cli_digest = manifest['cli_source_digest']
+    bundle_digest = manifest['bundle_digest']
+    require(isinstance(cli_digest, str) and bool(re.fullmatch('[0-9a-f]{64}', cli_digest)),
+            'invalid cli_source_digest')
+    require(isinstance(bundle_digest, str) and bundle_digest == expected,
+            'bundle digest mismatch')
+    require(manifest['bundle_id'] == f"{manifest['release']}-{bundle_digest[:16]}",
+            'bundle_id mismatch')
+    files = manifest['files']
+    require(isinstance(files, dict) and files, 'invalid bundle file map')
+    lines = [
+        manifest['schema'],
+        f"release {manifest['release']}",
+        f"cli {cli_digest}",
+    ]
+    for rel in sorted(files):
+        file_hash = files[rel]
+        require(isinstance(rel, str) and isinstance(file_hash, str)
+                and bool(re.fullmatch('[0-9a-f]{64}', file_hash)), 'invalid bundle file digest')
+        lines.append(f'{file_hash}  {rel}')
+    computed = sha256(('\n'.join(lines) + '\n').encode('utf-8')).hexdigest()
+    require(computed == bundle_digest, 'bundle manifest self-check failed')
+    observed = set()
+    for path in PROJECT.rglob('*'):
+        require(not path.is_symlink(), 'symlink in asset bundle')
+        if path.is_dir():
+            continue
+        require(path.is_file() and path.stat().st_nlink == 1, 'aliased or special file in bundle')
+        rel = path.relative_to(PROJECT).as_posix()
+        observed.add(rel)
+        if rel != 'bundle-manifest.json':
+            require(rel in files and digest(path) == files[rel], f'bundle file mismatch: {rel}')
+    require(observed == set(files) | {'bundle-manifest.json'}, 'bundle file set mismatch')
+    return f'bundle:{bundle_digest}'
+
+
 def revision():
-    def git(*args):
-        return subprocess.check_output(['git', *args], cwd=PROJECT, text=True).strip()
-    files = ('feasibility', 'src', 'Cargo.toml', 'Cargo.lock')
-    require(not git('status', '--porcelain', '--untracked-files=all', '--', *files),
-            'run from a clean checkout of the tutorial code')
-    return git('rev-parse', 'HEAD')
+    if (PROJECT / '.git').exists():
+        require(not (PROJECT / 'bundle-manifest.json').exists(),
+                'unexpected bundle-manifest.json inside git checkout')
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=PROJECT, text=True).strip()
+        files = ('feasibility', 'src', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'tests/check-self.py')
+        require(not git('status', '--porcelain', '--untracked-files=all', '--', *files),
+                'run from a clean checkout of the tutorial code')
+        return git('rev-parse', 'HEAD')
+    return _bundle_revision()
 
 
 def save(path, data):

@@ -26,7 +26,7 @@ def parse():
     for action in ('analyze', 'record', 'qualify'):
         sub = commands.add_parser(action, allow_abbrev=False)
         sub.add_argument('adapter', choices=PORTS)
-        sub.add_argument('source', type=Path)
+        sub.add_argument('source', nargs='?', type=Path, default=None)
         sub.add_argument('--json', action='store_true')
         if action != 'analyze':
             sub.add_argument('--work', type=Path, required=True)
@@ -35,7 +35,12 @@ def parse():
     flags = [s.split('=')[0] for s in sys.argv[1:] if s.startswith('--')]
     if len(flags) != len(set(flags)):
         parser.error('duplicate option')
-    return parser.parse_args()
+    args, extra = parser.parse_known_args()
+    if args.source is None and len(extra) == 1 and not extra[0].startswith('-'):
+        args.source = Path(extra.pop())
+    if extra:
+        parser.error('unrecognized arguments: ' + ' '.join(extra))
+    return args
 
 
 def main():
@@ -46,6 +51,10 @@ def main():
                   status='incomplete', scope='exploratory', promotion='blocked',
                   proof='not_run', replay='not_run')
     try:
+        if args.source is None:
+            if port.default_source is None:
+                raise ValueError(f'{port.key} requires an explicit SOURCE path')
+            args.source = port.default_source
         report['analysis'] = port.analyze(args.source)
         if args.action == 'analyze':
             report['status'] = 'pass'

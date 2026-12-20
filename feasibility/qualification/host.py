@@ -36,16 +36,24 @@ def bundle(cli, worker, folder):
     return copied
 
 
+def prepare_source(source):
+    ignore = shutil.ignore_patterns('__pycache__', '*.pyc')
+    shutil.copytree(ROOT / 'src', source / 'src')
+    for rel in ('feasibility/adapters', 'feasibility/qualification', 'feasibility/rattle',
+                'feasibility/self', 'feasibility/source'):
+        shutil.copytree(ROOT / rel, source / rel, ignore=ignore)
+    for rel in ('Cargo.toml', 'Cargo.lock', 'build.rs', 'feasibility/reference.rs',
+                'tests/check-self.py'):
+        dest = source / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, dest)
+
+
 def run(reference, worker, folder):
     require(digest(worker.read_bytes()) == IMAGE, 'unapproved worker')
     folder.mkdir(mode=0o700)
     source = folder / 'source'
-    shutil.copytree(ROOT / 'src', source / 'src')
-    contract = Path('feasibility/rattle/interfaces.json')
-    (source / contract.parent).mkdir(parents=True)
-    shutil.copy(ROOT / contract, source / contract)
-    for f in ('Cargo.toml', 'Cargo.lock'):
-        shutil.copy(ROOT / f, source)
+    prepare_source(source)
     target = folder / 'target'
     cli = bundle(build(source, target, IMAGE), worker, folder / 'candidate')
     subprocess.run([sys.executable, '-B', ROOT / 'tests/check-self.py', reference, cli],

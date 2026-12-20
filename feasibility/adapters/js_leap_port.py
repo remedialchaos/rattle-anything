@@ -2,7 +2,7 @@
 from datetime import date
 from random import Random
 
-from js_leap import analyze, observe
+from js_leap import _CANONICAL, analyze, observe
 from kit import Boundary
 
 SAFE_WRAP = 2**53 + 100
@@ -55,4 +55,5 @@ JS_LEAP = Boundary(
     # proof without overflow, yet maps 2^53 + 100 (leap) to 100 (non-leap century).
     semantic_fault=(b'modulus: u64 = 400;', b'modulus: u64 = 9007199254740992;'),
     witness=SAFE_WRAP, wrong_answer=False,
+    default_source=_CANONICAL,
 )

@@ -2,7 +2,7 @@
 from datetime import date
 from random import Random
 
-from go_leap import analyze, observe
+from go_leap import _CANONICAL, analyze, observe
 from kit import Boundary
 
 INT32_WRAP = 2**31 + 100
@@ -56,4 +56,5 @@ GO_LEAP = Boundary(
     # proof without overflow, yet maps 2^31 + 100 (leap) to 100 (non-leap century).
     semantic_fault=(b'modulus: u64 = 400;', b'modulus: u64 = 2147483648;'),
     witness=INT32_WRAP, wrong_answer=False,
+    default_source=_CANONICAL,
 )

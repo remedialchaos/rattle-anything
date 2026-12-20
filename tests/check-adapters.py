@@ -45,6 +45,9 @@ class Adapters(unittest.TestCase):
         self.assertNotEqual(second['run'], info['run'])
         self.assertEqual(second['recording_sha256'], info['recording_sha256'])
         self.assertEqual(data.read_bytes(), b'[]')
+        reordered = self.cli('record', 'python-calendar', '--work', self.work, SOURCE)
+        self.assertEqual(reordered['recording_sha256'], info['recording_sha256'])
+        self.assertEqual(self.cli('analyze', 'python-calendar', status=1)['status'], 'blocked')
 
     def test_refuse_unreviewed_source_before_creating_work(self):
         directory = self.work / 'source'

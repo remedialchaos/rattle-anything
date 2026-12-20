@@ -2,7 +2,7 @@
 from datetime import date
 from random import Random
 
-from c_leap import analyze, observe
+from c_leap import _CANONICAL, analyze, observe
 from kit import Boundary
 
 UINT16_WRAP = 65536 + 100
@@ -56,4 +56,5 @@ C_LEAP = Boundary(
     # yet maps 65636 (2^16 + 100, leap) to 100 (non-leap century).
     semantic_fault=(b'modulus: u64 = 400;', b'modulus: u64 = 65536;'),
     witness=UINT16_WRAP, wrong_answer=False,
+    default_source=_CANONICAL,
 )

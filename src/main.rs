@@ -1,4 +1,5 @@
 mod analysis;
+mod assets;
 mod doctor;
 mod harness;
 mod scaffold;
@@ -6,18 +7,20 @@ mod scaffold;
 use std::{
     env,
     os::unix::process::CommandExt,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, ExitCode},
 };
 
 const HELP: &str = "Usage: rattle-anything COMMAND [OPTIONS]
   --version
   interfaces --json
+  assets install DIR [--json]
+  assets verify [DIR] [--json]
   migrate-recording PUBLIC.json --json
   analyze PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--json]
-  adapter analyze python-calendar|js-leap|go-leap|c-leap SOURCE [--json]
-  adapter record python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH [--json]
-  adapter qualify python-calendar|js-leap|go-leap|c-leap SOURCE --work PATH --tree PATH [--json]
+  adapter analyze python-calendar|js-leap|go-leap|c-leap [SOURCE] [--json]
+  adapter record python-calendar|js-leap|go-leap|c-leap [SOURCE] --work PATH [--json]
+  adapter qualify python-calendar|js-leap|go-leap|c-leap [SOURCE] --work PATH --tree PATH [--json]
   plan PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
   diff PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] --since SNAPSHOT.json [--engine rust|shadow|rattle] [--json]
   migrate PACKAGE [--package NAME] [--features A,B] [--no-default-features] [--metadata] [--since SNAPSHOT.json] [--routes METRICS.json] [--engine rust|shadow|rattle] [--json]
@@ -42,6 +45,7 @@ UNIT: clamp_percent, checked_percent, count_nonzero, or an M14 PKG::MOD::FN key 
   record --work PATH --unit NAME [--json]
   report --work PATH [--json]
 NAME: clamp_percent, count_nonzero or all
+SOURCE is required for python-calendar and optional for js-leap|go-leap|c-leap (defaults to the bundled canonical source).
 Use trusted local checkouts only (--metadata invokes cargo and rustc). Doctor checks prerequisites, not proofs.";
 
 #[derive(Default, Debug)]
@@ -101,11 +105,9 @@ impl Args {
         Ok(a)
     }
 
-    fn backend(&self) -> Command {
-        let mut cmd = Command::new("python3");
-        cmd.arg("-B")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("feasibility/rattle/demo.py"))
-            .arg(&self.command);
+    fn backend(&self, resolved: &assets::ResolvedAssets) -> Command {
+        let mut cmd = assets::python_command(resolved, "feasibility/rattle/demo.py");
+        cmd.arg(&self.command);
         if let Some(tree) = &self.tree {
             cmd.arg("--tree").arg(tree);
         }
@@ -125,6 +127,21 @@ impl Args {
     }
 }
 
+fn exec_python(script_rel: &str, label: &str, configure: impl FnOnce(&mut Command)) -> ExitCode {
+    let resolved = match assets::resolve_for_exec() {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("cannot resolve helper assets: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut cmd = assets::python_command(&resolved, script_rel);
+    configure(&mut cmd);
+    let err = cmd.exec();
+    eprintln!("cannot launch {label}: {err}");
+    ExitCode::FAILURE
+}
+
 fn main() -> ExitCode {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.iter().any(|a| matches!(a.as_str(), "--help" | "-h")) {
@@ -136,47 +153,43 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args == ["interfaces", "--json"] {
-        print!("{}", include_str!("../feasibility/rattle/interfaces.json"));
+        print!("{}", assets::interfaces_json());
         return ExitCode::SUCCESS;
+    }
+    if args.first().is_some_and(|s| s == "assets") {
+        return match assets::run_cli(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if let [command, path, format] = args.as_slice()
         && command == "migrate-recording"
         && format == "--json"
     {
-        let err = Command::new("python3")
-            .args(["-I", "-S", "-B"])
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/feasibility/rattle/migrate_recording.py"
-            ))
-            .arg(path)
-            .exec();
-        eprintln!("cannot launch recording reader: {err}");
-        return ExitCode::FAILURE;
+        return exec_python(
+            "feasibility/rattle/migrate_recording.py",
+            "recording reader",
+            |cmd| {
+                cmd.arg(path);
+            },
+        );
     }
     if args.first().is_some_and(|s| s == "adapter") {
-        let err = Command::new("python3")
-            .args(["-I", "-S", "-B"])
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/feasibility/adapters/main.py"
-            ))
-            .args(&args[1..])
-            .exec();
-        eprintln!("cannot launch source adapter: {err}");
-        return ExitCode::FAILURE;
+        return exec_python("feasibility/adapters/main.py", "source adapter", |cmd| {
+            cmd.args(&args[1..]);
+        });
     }
     if args.first().is_some_and(|s| s == "bench") {
-        let err = Command::new("python3")
-            .arg("-B")
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/feasibility/qualification/pilot.py"
-            ))
-            .args(&args[1..])
-            .exec();
-        eprintln!("cannot launch benchmark runner: {err}");
-        return ExitCode::FAILURE;
+        return exec_python(
+            "feasibility/qualification/pilot.py",
+            "benchmark runner",
+            |cmd| {
+                cmd.args(&args[1..]);
+            },
+        );
     }
     if args.first().is_some_and(|s| s == "apply") {
         eprintln!(
@@ -209,16 +222,9 @@ fn main() -> ExitCode {
         args.first().map(String::as_str),
         Some("new" | "audit" | "strengthen" | "repair")
     ) {
-        let err = Command::new("python3")
-            .arg("-B")
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/feasibility/rattle/native.py"
-            ))
-            .args(args)
-            .exec();
-        eprintln!("cannot launch native workflow: {err}");
-        return ExitCode::FAILURE;
+        return exec_python("feasibility/rattle/native.py", "native workflow", |cmd| {
+            cmd.args(&args);
+        });
     }
     if matches!(
         args.first().map(String::as_str),
@@ -226,24 +232,20 @@ fn main() -> ExitCode {
     ) || (matches!(args.first().map(String::as_str), Some("prove" | "report"))
         && args.iter().any(|arg| arg == "--candidate"))
     {
-        let err = match env::current_exe() {
-            Ok(cli) => Command::new("python3")
-                .arg("-B")
-                .arg(
-                    Path::new(env!("CARGO_MANIFEST_DIR"))
-                        .join("feasibility/rattle")
-                        .join(match args[0].as_str() {
-                            "assist" | "recheck" | "mcp" => "assistance.py",
-                            _ => "migration.py",
-                        }),
-                )
-                .arg(cli)
-                .args(args)
-                .exec(),
-            Err(error) => error,
+        let cli = match env::current_exe() {
+            Ok(cli) => cli,
+            Err(error) => {
+                eprintln!("cannot launch migration workflow: {error}");
+                return ExitCode::FAILURE;
+            }
         };
-        eprintln!("cannot launch migration workflow: {err}");
-        return ExitCode::FAILURE;
+        let script = match args[0].as_str() {
+            "assist" | "recheck" | "mcp" => "feasibility/rattle/assistance.py",
+            _ => "feasibility/rattle/migration.py",
+        };
+        return exec_python(script, "migration workflow", |cmd| {
+            cmd.arg(cli).args(&args);
+        });
     }
     match Args::parse(args.into_iter()) {
         Err(e) => {
@@ -255,8 +257,15 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(a) => {
+            let resolved = match assets::resolve_for_exec() {
+                Ok(r) => r,
+                Err(err) => {
+                    eprintln!("cannot resolve helper assets: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
             // Replace this process so signals, status and both streams pass through intact.
-            let err = a.backend().exec();
+            let err = a.backend(&resolved).exec();
             eprintln!("cannot launch python3: {err}");
             ExitCode::FAILURE
         }
@@ -274,18 +283,21 @@ mod tests {
     #[test]
     fn forwards_absolute_paths_and_switches() {
         let cwd = env::current_dir().unwrap();
+        let resolved = assets::ResolvedAssets::Persistent(PathBuf::from("/opt/rattle/bundle"));
         for name in ["demo", "prove", "verify"] {
             let cmd = parse(&format!(
                 "{name} --controls --unit count_nonzero --work w --json --tree t"
             ))
             .unwrap()
-            .backend();
+            .backend(&resolved);
             assert_eq!(cmd.get_program(), "python3");
             assert_eq!(
                 cmd.get_args().collect::<Vec<_>>(),
                 [
+                    "-I",
+                    "-S",
                     "-B",
-                    concat!(env!("CARGO_MANIFEST_DIR"), "/feasibility/rattle/demo.py"),
+                    "/opt/rattle/bundle/feasibility/rattle/demo.py",
                     name,
                     "--tree",
                     cwd.join("t").to_str().unwrap(),
@@ -302,13 +314,14 @@ mod tests {
 
     #[test]
     fn source_and_report_need_no_upstream() {
+        let resolved = assets::ResolvedAssets::Persistent(PathBuf::from("/opt/rattle/bundle"));
         for line in [
             "report --work /w",
             "record --work /w --unit all",
             "record --work /w --unit clamp_percent",
         ] {
-            let cmd = parse(line).unwrap().backend();
-            assert!(cmd.get_args().skip(2).eq(line.split_whitespace()));
+            let cmd = parse(line).unwrap().backend(&resolved);
+            assert!(cmd.get_args().skip(4).eq(line.split_whitespace()));
         }
     }
 
