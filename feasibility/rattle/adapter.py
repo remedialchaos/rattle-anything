@@ -10,6 +10,14 @@ from time import monotonic
 LIMIT = 64 * 1024
 
 
+class ExecTimeout(ValueError):
+    pass
+
+
+class Oversize(ValueError):
+    pass
+
+
 def _exchange(proc, payload, deadline, cancelled):
     pending = memoryview(payload)
     output = bytearray()
@@ -23,7 +31,9 @@ def _exchange(proc, payload, deadline, cancelled):
             proc.stdin.close()
         while True:
             remaining = deadline - monotonic()
-            if cancelled() or remaining <= 0:
+            if remaining <= 0:
+                raise ExecTimeout
+            if cancelled():
                 raise ValueError
             # Never wait unboundedly for EOF from descendants or for exit after EOF.
             interval = min(remaining, 0.05)
@@ -48,7 +58,7 @@ def _exchange(proc, payload, deadline, cancelled):
                     if chunk:
                         budget -= len(chunk)
                         if budget < 0:
-                            raise ValueError
+                            raise Oversize
                         if key.fileobj is proc.stdout:
                             output.extend(chunk)
                         continue
@@ -56,7 +66,7 @@ def _exchange(proc, payload, deadline, cancelled):
                 key.fileobj.close()
 
 
-def invoke(argv: list[str], payload: bytes, timeout: int) -> bytes:
+def invoke(argv: list[str], payload: bytes, timeout: float) -> bytes:
     """Run on the CLI main thread. Defer cancellation through spawn and cleanup."""
     cancelled = False
     previous = {}
@@ -83,6 +93,8 @@ def invoke(argv: list[str], payload: bytes, timeout: int) -> bytes:
                     pass
         if not cancelled:
             return result
+    except (ExecTimeout, Oversize):
+        raise
     except (OSError, ValueError, TypeError, OverflowError, subprocess.SubprocessError):
         pass
     finally:

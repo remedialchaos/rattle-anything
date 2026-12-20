@@ -21,7 +21,7 @@ from proof import hashes
 from repair import prove, prove_scaffold
 import scaffold as m14
 
-ERRORS = (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError)
+ERRORS = (RecursionError, ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError)
 
 
 def parse():
@@ -55,16 +55,36 @@ def parse():
         parser.add_argument('--repair', action='store_true')
         parser.add_argument('--seconds', type=int, default=3600)
         parser.add_argument('--attempts', type=int, default=3, choices=(1, 2, 3))
-    options = [arg for arg in sys.argv[3:] if arg.startswith('--')]
+        parser.add_argument('--repair-timeout', type=int, default=60)
+    argv = sys.argv[1:]
+    repair_exec = None
+    if command == 'prove' and '--exec' in argv:
+        index = argv.index('--exec')
+        argv, repair_exec = argv[:index], argv[index+1:]
+    options = [arg for arg in argv[2:] if arg.startswith('--')]
     if len(set(arg.split('=')[0] for arg in options)) != len(options):
         parser.error('duplicate option')
-    args = parser.parse_intermixed_args()
+    args = parser.parse_intermixed_args(argv)
     if not 1 <= getattr(args, 'seconds', 1) <= 7200:
         parser.error('seconds must be in 1..7200')
     if getattr(args, 'features', None) is not None and getattr(args, 'no_default_features', False):
         parser.error('choose --features or --no-default-features, not both')
     args.unit_raw = args.unit
     args.unit = m14.resolve_unit_slug(args.cli, args.unit, args.work)
+    if command == 'prove':
+        args.repair_exec = repair_exec
+        if not 1 <= args.repair_timeout <= 600:
+            parser.error('repair timeout must be 1..600')
+        if repair_exec is not None:
+            if not repair_exec or not args.repair or m14.is_m3_unit(args.unit):
+                parser.error('--exec requires scaffold --repair and an absolute executable')
+            exe = Path(repair_exec[0])
+            try:
+                if not (exe.is_absolute() and exe.resolve(strict=True) == exe and exe.is_file()
+                        and os.access(exe, os.X_OK)):
+                    parser.error('need absolute executable without links')
+            except (OSError, RuntimeError):
+                parser.error('invalid repair executable')
     return args
 
 
@@ -151,7 +171,7 @@ def inputs(args, home, *, verify_package=True):
     if m14.is_m3_unit(args.unit):
         validate_patch(args.unit, files)
     else:
-        m14.validate_candidate(args.cli, review, files)
+        m14.validate_candidate(args.cli, review, files, home.name)
     return token, files, review
 
 

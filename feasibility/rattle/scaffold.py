@@ -155,6 +155,25 @@ def _extract_sub(tree: dict[str, bytes], prefix: str) -> dict[str, bytes]:
     return {k[len(prefix):]: v for k, v in tree.items() if k.startswith(prefix)}
 
 
+def editable_regions(slug):
+    return {
+        f'{slug}/src/unit.rt': 'implementation markers only (// BEGIN implementation .. // END implementation)',
+        f'{slug}/proofs/Lib.antt': 'AnTT tactics and lemmas only (no axioms)',
+        f'{slug}/proofs/Invariants.antt': 'AnTT loop invariants and termination measures only',
+    }
+
+
+def _proof_flags(cmd, tdir, slug, files, *, specs=False):
+    paths = ['proofs/Lib.antt', 'proofs/Invariants.antt']
+    if specs:
+        paths.append('specs/Lib.antt')
+    for path in paths:
+        rel = f'{slug}/{path}'
+        target = tdir / path.replace('/', '_')
+        target.write_bytes(files[rel])
+        cmd.extend(['--proof-file', f'{rel}={target}'])
+
+
 def freeze(cli: str, home: Path, package_dir: Path, unit_key: str, *, tree_path: Path | None = None,
            **opts) -> dict:
     require((home / 'draft').is_dir() and not (home / 'review').exists(),
@@ -194,7 +213,7 @@ def freeze(cli: str, home: Path, package_dir: Path, unit_key: str, *, tree_path:
         tdir = Path(tmp)
         unit_rt_path = tdir / 'unit.rt'
         contract_path = tdir / 'contract.json'
-        specs_path = tdir / 'Lib.antt'
+        specs_path = tdir / 'specs_Lib.antt'
         unit_rt_path.write_bytes(draft_scaffold[f'{slug}/src/unit.rt'])
         contract_path.write_bytes(draft_tree['contract.json'])
         specs_path.write_bytes(draft_scaffold[f'{slug}/specs/Lib.antt'])
@@ -209,6 +228,7 @@ def freeze(cli: str, home: Path, package_dir: Path, unit_key: str, *, tree_path:
             rp = tdir / 'refute_lib.antt'
             rp.write_bytes(draft_scaffold[refute_proof_rel])
             freeze_cmd.extend(['--refute-proofs', str(rp)])
+        _proof_flags(freeze_cmd, tdir, slug, draft_scaffold)
         frozen_info = _run_json(freeze_cmd)
 
     # Combine frozen scaffold (human specs + immutable generated files + protected refute library).
@@ -242,15 +262,6 @@ def freeze(cli: str, home: Path, package_dir: Path, unit_key: str, *, tree_path:
         )
     )
 
-    # Validate editable proof headers at freeze time too (S4).
-    for rel in (f'{slug}/proofs/Lib.antt', f'{slug}/proofs/Invariants.antt'):
-        data = draft_scaffold[rel].decode('utf-8')
-        require(len(data.encode('utf-8')) <= 65536, f'{rel} exceeds 64 KiB')
-        if rel.endswith('proofs/Invariants.antt'):
-            require('from RattleGenerated.Prelude use ThisTarget' in data and
-                    'mod invariants ⦃this_target : ThisTarget⦄ where' in data,
-                    f'{rel}: missing required mod invariants header')
-
     # Optional early contract-only refutation check before soliciting proposals (C2).
     refute_check = 'not_run'
     if tree_path is not None:
@@ -271,11 +282,7 @@ def freeze(cli: str, home: Path, package_dir: Path, unit_key: str, *, tree_path:
             refute_check = 'pass'
 
     symbol = bundle['plan']['units'][unit_key]
-    regions = {
-        f'{slug}/src/unit.rt': 'implementation markers only (// BEGIN implementation .. // END implementation)',
-        f'{slug}/proofs/Lib.antt': 'AnTT tactics and lemmas only (no axioms)',
-        f'{slug}/proofs/Invariants.antt': 'AnTT loop invariants and termination measures only',
-    }
+    regions = editable_regions(slug)
     witnesses = [ex for clause in frozen_info['contract']['clauses'] for ex in clause['examples']]
     # Task envelope intentionally omits package_root (S1 privacy boundary).
     task = dict(
@@ -392,7 +399,7 @@ def verify_review(cli: str, review_tree: dict[str, bytes], expected_review: str 
             tdir = Path(tmp)
             u = tdir / 'unit.rt'
             c = tdir / 'contract.json'
-            s = tdir / 'Lib.antt'
+            s = tdir / 'specs_Lib.antt'
             u.write_bytes(rev_scaffold[f'{slug}/src/unit.rt'])
             c.write_bytes(review_tree['contract.json'])
             s.write_bytes(rev_scaffold[f'{slug}/specs/Lib.antt'])
@@ -408,6 +415,7 @@ def verify_review(cli: str, review_tree: dict[str, bytes], expected_review: str 
                 rp = tdir / 'refute_lib.antt'
                 rp.write_bytes(rev_scaffold[rp_rel])
                 cmd.extend(['--refute-proofs', str(rp)])
+            _proof_flags(cmd, tdir, slug, rev_scaffold)
             info = _run_json(cmd)
         for rk, rv in info['refute_files'].items():
             require(rev_scaffold.get(rk) == rv.encode('utf-8'),
@@ -421,12 +429,13 @@ def scaffold_template(review_tree: dict[str, bytes]) -> dict[str, bytes]:
     return _extract_sub(review_tree, 'scaffold/')
 
 
-def validate_candidate(cli: str, review_tree: dict[str, bytes], candidate_files: dict[str, bytes]):
+def validate_candidate(cli: str, review_tree: dict[str, bytes], candidate_files: dict[str, bytes], home_slug: str):
     task = json.loads(review_tree['task.json'])
-    slug = task['unit']
+    slug = json.loads(review_tree['meta.json'])['unit_slug']
+    require(task['unit'] == slug == home_slug, 'unit mismatch')
     approved = scaffold_template(review_tree)
     require(candidate_files.keys() == approved.keys(), 'unexpected or missing project file')
-    editable = set(task['editable'].keys())
+    editable = editable_regions(slug)
     for path, data in candidate_files.items():
         if path not in editable:
             require(data == approved[path], f'protected file modified: {path}')
@@ -437,10 +446,7 @@ def validate_candidate(cli: str, review_tree: dict[str, bytes], candidate_files:
         frozen_u.write_bytes(approved[f'{slug}/src/unit.rt'])
         cand_u.write_bytes(candidate_files[f'{slug}/src/unit.rt'])
         cmd = [cli, '__scaffold-validate', '--frozen-unit', str(frozen_u), '--candidate-unit', str(cand_u)]
-        for rel in (f'{slug}/proofs/Lib.antt', f'{slug}/proofs/Invariants.antt'):
-            p = tdir / Path(rel).name
-            p.write_bytes(candidate_files[rel])
-            cmd.extend(['--proof-file', f'{rel}={p}'])
+        _proof_flags(cmd, tdir, slug, candidate_files, specs=True)
         _run_json(cmd)
 
 
@@ -460,7 +466,7 @@ def _check_no_ancestor_cargo_config(path: Path):
             cfg = cur / '.cargo' / name
             if cfg.exists() or cfg.is_symlink():
                 raise ValueError(
-                    f'ancestor Cargo config {cfg} found; move --work/--private to a path without '
+                    f'ancestor Cargo config {cfg} found; set TMPDIR to a path without '
                     f'ancestor .cargo/config* (e.g. under /tmp)'
                 )
         if cur.parent == cur:
@@ -511,18 +517,24 @@ def _parse_lock_packages(lock_path: Path) -> set[tuple[str, str, str, str]]:
 def build_reference_hermetic(cli: str, package_dir: Path, review_tree: dict[str, bytes],
                              run_folder: Path) -> tuple[Path, dict]:
     """Hermetic snapshot reference build (R1 + C1):
-    - Copies every hashed package file into runs/<run>/ref-build/src-snapshot/
+    - Copies every hashed package file into a private temporary snapshot
     - Resolves real toolchain sysroot/bin (bypassing rustup proxies)
     - Uses config-free CARGO_HOME exposing only registry cache
     - Refuses any ancestor .cargo/config*
     - Seed-resolve-verify-lock before `cargo build --offline --locked`.
     """
+    # Cargo walks cwd ancestors. Keep its working directory independent of
+    # the verifier journal and Bazel cache, which may live under a user config.
+    with TemporaryDirectory(prefix='rattle-reference-') as tmp:
+        build_root = Path(tmp).resolve()
+        _check_no_ancestor_cargo_config(build_root)
+        return _build_reference_snapshot(package_dir, review_tree, run_folder, build_root)
+
+
+def _build_reference_snapshot(package_dir, review_tree, run_folder, build_root):
     meta = json.loads(review_tree['meta.json'])
     ctx = json.loads(review_tree['context.json'])
     ref_files = _extract_sub(review_tree, 'reference/')
-    build_root = run_folder.resolve() / 'ref-build'
-    build_root.mkdir(mode=0o700)
-    _check_no_ancestor_cargo_config(build_root)
 
     # Resolve package directory (in case package_dir is a workspace root).
     opts = dict(
@@ -655,7 +667,6 @@ def build_reference_hermetic(cli: str, package_dir: Path, review_tree: dict[str,
     ref_copy = run_folder / 'reference'
     shutil.copy2(exe, ref_copy)
     ref_copy.chmod(0o500)
-    shutil.rmtree(build_root)
     return ref_copy, tc_meta
 
 

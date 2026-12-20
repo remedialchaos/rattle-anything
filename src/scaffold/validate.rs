@@ -240,12 +240,112 @@ pub fn validate_proof_file(rel_path: &str, content: &str) -> Result<(), String> 
     if content.len() > MAX_EDIT_BYTES {
         return Err(format!("{rel_path} exceeds 64 KiB"));
     }
+    if content.contains('\0') {
+        return Err(format!("{rel_path}: NUL"));
+    }
+    let delimiter = |c: char| c.is_ascii_whitespace() || "(){}⦃⦄«»;,.@\"".contains(c);
+    let mut tokens = Vec::new();
+    let mut rest = content;
+    while let Some(c) = rest.chars().next() {
+        let prev = content[..content.len() - rest.len()].chars().next_back();
+        if rest.starts_with("--") && prev.is_none_or(|p| delimiter(p) && p != '«') {
+            rest = rest.split_once('\n').map_or("", |(_, s)| s);
+        } else if rest.starts_with("{-") {
+            rest = &rest[2..];
+            let mut depth = 1;
+            while depth > 0 {
+                if let Some(s) = rest.strip_prefix("{-") {
+                    depth += 1;
+                    rest = s;
+                } else if let Some(s) = rest.strip_prefix("-}") {
+                    depth -= 1;
+                    rest = s;
+                } else {
+                    rest = &rest[rest
+                        .chars()
+                        .next()
+                        .ok_or("unclosed block comment")?
+                        .len_utf8()..];
+                }
+            }
+        } else if c == '"'
+            || (prev.is_none_or(|p| delimiter(p) && !".«".contains(p))
+                && (rest.starts_with("b\"") || rest.starts_with("b'")))
+        {
+            if c == 'b' {
+                rest = &rest[1..];
+            }
+            let mut chars = rest.chars();
+            let quote = chars.next().unwrap();
+            loop {
+                match chars.next() {
+                    None | Some('\n') => return Err("unclosed literal".into()),
+                    Some(ch) if ch == quote => break,
+                    Some('\\') => {
+                        chars.next().ok_or("unclosed escape")?;
+                    }
+                    _ => {}
+                }
+            }
+            rest = chars.as_str();
+            if c == 'b' && rest.chars().next().is_some_and(|p| !delimiter(p)) {
+                return Err("invalid byte boundary".into());
+            }
+            tokens.push("<literal>");
+        } else {
+            let end = if delimiter(c) {
+                c.len_utf8()
+            } else {
+                rest.find(delimiter).unwrap_or(rest.len())
+            };
+            let word = &rest[..end];
+            rest = &rest[end..];
+            if word.contains('#')
+                || matches!(
+                    word,
+                    "axiom"
+                        | "sorry"
+                        | "admit"
+                        | "postulate"
+                        | "trusted"
+                        | "unsafe"
+                        | "unconfined"
+                        | "partial"
+                        | "TODO"
+                )
+            {
+                return Err(format!("{rel_path}: forbidden proof token"));
+            }
+            if !c.is_ascii_whitespace() {
+                tokens.push(word);
+            }
+        }
+    }
+    let has = |seq: &[&str]| tokens.windows(seq.len()).any(|w| w == seq);
+    if !rel_path.ends_with("specs/Lib.antt") && has(&["mod", "specs"]) {
+        return Err("forbidden proof module".into());
+    }
     if rel_path.ends_with("proofs/Invariants.antt")
-        && (!content.contains("from RattleGenerated.Prelude use ThisTarget")
-            || !content.contains("mod invariants ⦃this_target : ThisTarget⦄ where"))
+        && (!has(&[
+            "from",
+            "RattleGenerated",
+            ".",
+            "Prelude",
+            "use",
+            "ThisTarget",
+        ]) || !has(&[
+            "mod",
+            "invariants",
+            "⦃",
+            "this_target",
+            ":",
+            "ThisTarget",
+            "⦄",
+            "where",
+        ]))
     {
         return Err(format!(
-            "{rel_path}: must retain required `ThisTarget` / `mod invariants` header"
+            "{rel_path}: must retain required ThisTarget / mod invariants header"
         ));
     }
     Ok(())
@@ -707,4 +807,47 @@ pub fn validate_adapter_control(
         validate_impl_body(k_impl)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::validate_proof_file as check;
+    #[test]
+    fn antt_policy_preserves_tokens_and_roles() {
+        let inv = "proofs/Invariants.antt";
+        let lib = "proofs/Lib.antt";
+        let header = "from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where";
+        for bad in [
+            "axiom",
+            "axiom{-c-}foo",
+            "sorry",
+            "admit",
+            "postulate",
+            "trusted",
+            "unsafe",
+            "unconfined",
+            "partial",
+            "TODO",
+            "#",
+            "{-",
+            "\"",
+            "foo--bar axiom",
+            "b'",
+            "\0",
+            "mod{-c-}specs",
+        ] {
+            assert!(check(lib, bad).is_err(), "{bad}");
+            assert!(check(inv, &format!("{header}\n{bad}")).is_err());
+        }
+        assert!(check(inv, &format!("{{- {header} -}}")).is_err());
+        assert!(check(inv, &format!("\"{}\"", header.replace('\n', " "))).is_err());
+        assert!(check(lib, &"a".repeat(65537)).is_err());
+        check(
+            inv,
+            &format!("{header}\nfoo' b'\"' b\"#\" {{- {{- axiom -}} -}} -- sorry"),
+        )
+        .unwrap();
+        check("specs/Lib.antt", "mod specs where").unwrap();
+    }
 }

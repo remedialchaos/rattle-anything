@@ -370,8 +370,12 @@ def check_mode_a(cli_src: Path, diff_worker: Path | None, budget_worker: Path | 
     env = clean_env(tmp / 'mode-a/env', extra={'PYTHONPATH': str(poison)})
 
     inst1 = json.loads(run([cli, 'assets', 'install', share_dir, '--json'], cwd=tmp, env=env).stdout)
-    if inst1['status'] != 'installed' or inst1['files'] != 68:
+    if inst1['status'] != 'installed' or inst1['files'] != 77:
         fail(f'unexpected assets install output: {inst1}')
+    run([sys.executable, '-I', '-B', '-c',
+         'import sys; sys.path.insert(0, sys.argv[1]); import proof_lib, repair_packet; '
+         'proof_lib.compose_specs(["byte_predicates", "slice_invariants"])',
+         Path(inst1['path']) / 'feasibility/rattle'], cwd=tmp, env=env)
     inst2 = json.loads(run([cli, 'assets', 'install', share_dir, '--json'], cwd=tmp, env=env).stdout)
     if inst2['status'] != 'already_installed':
         fail(f'assets install not idempotent: {inst2}')

@@ -55,7 +55,16 @@ const RUNTIME_ASSETS: &[&str] = &[
     "feasibility/rattle/native.py",
     "feasibility/rattle/percent.antt",
     "feasibility/rattle/proof.py",
+    "feasibility/rattle/proof_lib.py",
+    "feasibility/rattle/proof_lib/README.md",
+    "feasibility/rattle/proof_lib/byte_predicates.antt",
+    "feasibility/rattle/proof_lib/checked_arith.antt",
+    "feasibility/rattle/proof_lib/index.json",
+    "feasibility/rattle/proof_lib/option_result.antt",
+    "feasibility/rattle/proof_lib/range.antt",
+    "feasibility/rattle/proof_lib/slice_invariants.antt",
     "feasibility/rattle/repair.py",
+    "feasibility/rattle/repair_packet.py",
     "feasibility/rattle/replay.py",
     "feasibility/rattle/scaffold.py",
     "feasibility/rattle/scale/.bazelversion",
@@ -178,7 +187,7 @@ fn main() {
     }
     let cli_source_digest = sha256_hex(cli_manifest.as_bytes());
 
-    // Hash and collect all 67 runtime assets.
+    // Hash and collect all 76 runtime assets.
     let mut asset_records: Vec<(&str, Vec<u8>, String)> = Vec::with_capacity(RUNTIME_ASSETS.len());
     let mut bundle_input = format!("{ASSETS_SCHEMA}\nrelease {release}\ncli {cli_source_digest}\n");
     for &rel in RUNTIME_ASSETS {
@@ -217,7 +226,7 @@ fn main() {
     let manifest_bytes = manifest_json.into_bytes();
     let manifest_sha256 = sha256_hex(&manifest_bytes);
 
-    // Combine manifest + 67 assets in strictly sorted path order ('bundle-manifest.json' < 'feasibility/...').
+    // Combine manifest + 76 assets in strictly sorted path order ('bundle-manifest.json' < 'feasibility/...').
     let mut all_entries: Vec<(&str, Vec<u8>, String)> = Vec::with_capacity(asset_records.len() + 1);
     all_entries.push((MANIFEST_PATH, manifest_bytes, manifest_sha256));
     all_entries.extend(asset_records);

@@ -6,11 +6,14 @@ import shutil
 import subprocess
 from time import monotonic
 
-from build_gate import digest, executable, invocation, require, snapshot
+from build_gate import digest, executable, invocation, require, snapshot, strict
 from emit import PIN, check_tree
-from exchange import INVARIANT, TARGETS, identity, materialize, repair, validate_patch
+from exchange import INVARIANT, TARGETS, identity, materialize, read_tree, repair, validate_patch
 from proof import hashes
 import replay
+import adapter
+import repair_packet
+import scaffold
 
 
 def diagnose(unit, status, text):
@@ -26,13 +29,15 @@ def diagnose(unit, status, text):
     if not source or source[1].startswith('/') or '..' in source[1].split('/'):
         return 'tool', []
     goals = []
+    start = 0
     for match in re.finditer(r'^    goal ([^,\n]+), line (\d+) : (.*)$', block, re.M):
         # Export just the goal and nearby symbolic facts, not the raw tool log.
-        facts = re.findall(r'^      ([\w-]+ : .+)$', block[:match.start()], re.M)
+        facts = re.findall(r'^      ([\w-]+ : .+)$', block[start:match.start()], re.M)
+        start = match.end()
         goals.append(dict(name=match[1], file=source[1], line=int(match[2]),
                           function_line=int(source[2]), function_column=int(source[3]),
-                          statement=match[3][:768], facts=[fact[:320] for fact in facts[-8:]]))
-    return ('obligation', goals) if goals else ('tool', [])
+                          statement=match[3], facts=facts))
+    return ('obligation', repair_packet.sanitize_goals(goals)) if goals else ('tool', [])
 
 
 def build(root, folder, tree, files, result, stage, deadline):
@@ -170,16 +175,108 @@ def prove(args, home, folder, files, result, deadline, prior, root):
                   next_action='Inspect the frozen files and verdict. No caller change authorized.')
 
 
+def _proposal(args, home, original, review, files, packet, payload, deadline, result):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        result.update(category='budget')
+        return None
+    try:
+        raw = adapter.invoke(args.repair_exec, payload, min(float(args.repair_timeout), remaining))
+    except adapter.ExecTimeout:
+        result.update(category='budget', rejected_proposal='exec_timeout')
+        return None
+    except adapter.Oversize:
+        result.update(category='tool', rejected_proposal='oversize_payload')
+        return None
+    except ValueError:
+        result.update(category='tool', rejected_proposal='exec_failed')
+        return None
+    reason = 'protected_file'
+    try:
+        require(read_tree(home / 'candidate') == original, reason)
+        reason = 'invalid_json'
+        reply = strict(raw)
+        reason = 'invalid_envelope'
+        require(isinstance(reply, dict) and set(reply) == {'run', 'base', 'files'}, reason)
+        edits = reply['files']
+        require(isinstance(edits, dict) and edits and all(type(v) is str for v in edits.values()), reason)
+        reason = 'wrong_run_or_base'
+        require(reply['run'] == packet['run'] and reply['base'] == identity(files), reason)
+        reason = 'protected_file'
+        require(edits.keys() <= packet['editable'].keys(), reason)
+        reason = 'unchanged_files'
+        require(all(v != packet['files'][k] for k, v in edits.items()), reason)
+        reason = 'invalid_syntax'
+        candidate = files | {k: v.encode() for k, v in edits.items()}
+        reason = 'forbidden_policy'
+        scaffold.validate_candidate(args.cli, review, candidate, home.name)
+        return candidate
+    except (ValueError, TypeError, RecursionError, OSError, subprocess.SubprocessError):
+        result.update(category='rejected_patch', rejected_proposal=reason, proof='fail')
+        return None
+
+
+def _probe(args, home, review, files, result, folder, root, tree, deadline, symbol):
+    original = files
+    seen = set()
+    previous = None
+    for attempt in range(1, args.attempts + 1):
+        if monotonic() >= deadline:
+            result.update(category='budget')
+            return None
+        inputs = {k: v for k, v in files.items()
+                  if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(home.name + '/')}
+        image = native_build(root, folder, tree, inputs, result, f'probe-{attempt}', deadline,
+                             unit=symbol, candidate=identity(files), package=home.name)
+        if image is not None:
+            return files
+        failed = result['builds'][-1]
+        goals = failed['goals']
+        result.update(category=failed['category'], goals=goals, proof='blocked')
+        if failed['category'] != 'obligation' or not goals:
+            return None
+        result.update(proof='fail', category='tool')
+        packet = repair_packet.packet(review, files, result['run'], attempt, args.attempts-attempt,
+                                      max(0, int(deadline-monotonic())), goals)
+        payload = repair_packet.bounded(packet)
+        path = folder / f'goal-packet-{attempt}.json'
+        path.write_bytes(payload)
+        result.update(goal_packet=path.name, goal_packet_sha256=digest(path), category='obligation',
+                      next_action='Inspect the open goals and edit only the reviewed candidate regions.')
+        fingerprint = packet['goal_fingerprint']
+        state = (packet['base'], fingerprint)
+        if previous == fingerprint or state in seen:
+            result.update(category='repeated')
+            return None
+        seen.add(state)
+        previous = fingerprint
+        if not args.repair or not args.repair_exec:
+            return None
+        if attempt == args.attempts:
+            result.update(category='budget')
+            return None
+        repaired = _proposal(args, home, original, review, files, packet, payload, deadline, result)
+        if repaired is None:
+            return None
+        with (folder / f'repair-{attempt}.patch').open('x', encoding='utf-8') as patch:
+            for key in sorted(packet['editable']):
+                patch.writelines(unified_diff(files[key].decode().splitlines(True),
+                                             repaired[key].decode().splitlines(True),
+                                             fromfile='a/'+key, tofile='b/'+key))
+        files = repaired
+
+
 def prove_scaffold(args, home, folder, review_tree, files, result, deadline, root):
     """M14 full verification: hermetic Rust reference, witness check, protected refute proof,
     full Bazel proof of `unit-<fn_name>`, and binary wire differential replay."""
     import json
-    import scaffold
 
     tree = check_tree(args.tree)
     task = json.loads(review_tree['task.json'])
-    slug = task['unit']
-    fn_name = task['fn_name']
+    meta = strict(review_tree['meta.json'])
+    slug = meta['unit_slug']
+    require(slug == home.name == task['unit'], 'unit mismatch')
+    fn_name = meta['fn_name']
     diag_symbol = f'unit-{fn_name}'
     result.update(
         mode='scaffold',
@@ -224,24 +321,13 @@ def prove_scaffold(args, home, folder, review_tree, files, result, deadline, roo
 
     # 4. Probe build of candidate target (diagnostic symbol is `unit-<fn_name>` per Probe 5B).
     result['category'] = 'tool'
-    scaffold.validate_candidate(args.cli, review_tree, files)
-    probe_inputs = {
-        k: v for k, v in files.items()
-        if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(f'{slug}/')
-    }
-    image = native_build(
-        root, folder, tree, probe_inputs, result, 'probe-1', deadline,
-        unit=diag_symbol, candidate=identity(files), package=slug,
-    )
-    if image is None:
-        failed = result['builds'][-1]
-        result.update(category=failed['category'], goals=failed['goals'], proof='fail')
-        result['next_action'] = (
-            'Inspect the reported proof goals and update candidate/src/unit.rt or candidate/proofs/.'
-            if failed['goals']
-            else 'Inspect the private build log and toolchain. Do not edit the contract.'
-        )
+    scaffold.validate_candidate(args.cli, review_tree, files, home.name)
+    files = _probe(args, home, review_tree, files, result, folder, root, tree, deadline, diag_symbol)
+    if files is None:
         return
+    require(refute_inputs == {k: v for k, v in files.items()
+                              if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(refute_pkg+'/')},
+            'changed refutation inputs')
 
     # 5. Freeze candidate under unique `frozen/<run>/` label and run final build.
     result.update(category='final', proof='blocked', goals=[], frozen=hashes(files))
@@ -249,7 +335,8 @@ def prove_scaffold(args, home, folder, review_tree, files, result, deadline, roo
     prefix = f"frozen/{result['run']}/"
     final_inputs = {
         (prefix + k if k.startswith(f'{slug}/') else k): v
-        for k, v in probe_inputs.items()
+        for k, v in files.items()
+        if k in ('.bazelversion', 'MODULE.bazel') or k.startswith(slug+'/')
     }
     image = native_build(
         root, folder, tree, final_inputs, result, 'final', deadline,

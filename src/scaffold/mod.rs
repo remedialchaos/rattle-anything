@@ -573,7 +573,21 @@ pub fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "__scaffold-freeze" => {
-            let (opts, extra) = parse_scaffold_opts(&args[1..])?;
+            let mut ordinary = Vec::new();
+            let mut it = args[1..].iter();
+            while let Some(flag) = it.next() {
+                if flag == "--proof-file" {
+                    let pair = it.next().ok_or("missing --proof-file")?;
+                    let (rel, path) = pair.split_once('=').ok_or("expected REL=PATH")?;
+                    validate::validate_proof_file(
+                        rel,
+                        &fs::read_to_string(path).map_err(|e| e.to_string())?,
+                    )?;
+                } else {
+                    ordinary.push(flag.clone());
+                }
+            }
+            let (opts, extra) = parse_scaffold_opts(&ordinary)?;
             let draft_unit_path = extra.get("--draft-unit").ok_or("missing --draft-unit")?;
             let contract_path = extra.get("--contract").ok_or("missing --contract")?;
             let specs_path = extra.get("--specs-antt").ok_or("missing --specs-antt")?;
@@ -589,6 +603,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 .transpose()
                 .map_err(|e| e.to_string())?;
 
+            validate::validate_proof_file("specs/Lib.antt", &specs_antt)?;
+            if let Some(proofs) = &refute_proofs {
+                validate::validate_proof_file("proofs/Lib.antt", proofs)?;
+            }
             let (clauses, contract) = validate::validate_freeze(
                 generated_unit,
                 &draft_unit,

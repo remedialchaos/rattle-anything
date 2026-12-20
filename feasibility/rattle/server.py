@@ -11,7 +11,7 @@ VERSIONS = MCP['protocols']
 
 def tools(args):
     descriptions = {
-        'rattle_task': 'Read this reviewed task and editable texts, without recordings.',
+        'rattle_task': 'Read reviewed editable texts and any operator-selected proof goals, without recordings.',
         'rattle_review': 'Inspect the staged proposal and digest. Cannot approve it.',
     }
     if args.private:
