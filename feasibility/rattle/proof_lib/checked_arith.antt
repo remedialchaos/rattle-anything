@@ -1,0 +1,14 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use leb
+from std.Bool use Bool, cond
+
+abbrev pub checked_add_ok : ℕ → ℕ → ℕ → Bool
+checked_add_ok cap a b = leb (a + b) cap
+
+abbrev pub sat_add_cap : ℕ → ℕ → ℕ → ℕ
+sat_add_cap cap a b = cond (checked_add_ok cap a b) (a + b) cap
+
+abbrev pub sat_inc_u32 : ℕ → ℕ
+sat_inc_u32 a = sat_add_cap 4294967295 a 1

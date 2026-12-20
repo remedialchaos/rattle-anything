@@ -1,0 +1,129 @@
+{
+  "schema": "rattle-anything/proof-lib-v1",
+  "toolchain_pin": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "modules": [
+    {
+      "id": "byte_predicates",
+      "file": "byte_predicates.antt",
+      "sha256": "bc43356cac789aa34e0beee23a56e09f85f2da5f0885f4c67e9f0d9b7a9a3f91",
+      "category": "byte_predicates",
+      "keywords": [
+        "byte",
+        "ascii",
+        "digit",
+        "utf8",
+        "u8"
+      ],
+      "exports": [
+        "is_ascii_byte",
+        "is_ascii_digit",
+        "is_ascii_upper",
+        "is_ascii_lower",
+        "is_utf8_cont",
+        "is_utf8_lead"
+      ],
+      "assumptions": [
+        "Single u8 values only, not UTF-8 sequences"
+      ],
+      "applicability": "Single u8 values only, not UTF-8 sequences",
+      "near_miss": "0xC0 is not a lead byte",
+      "example_unit": "all_ascii_digits"
+    },
+    {
+      "id": "checked_arith",
+      "file": "checked_arith.antt",
+      "sha256": "9ebebfe6bc0ba8f163d47f1c529cd7b4125c4a6c49bcf4e28c6ea9d69f9aeb65",
+      "category": "checked_arith",
+      "keywords": [
+        "saturat",
+        "checked",
+        "add",
+        "cap",
+        "overflow"
+      ],
+      "exports": [
+        "checked_add_ok",
+        "sat_add_cap",
+        "sat_inc_u32"
+      ],
+      "assumptions": [
+        "Unsigned natural addition with explicit cap"
+      ],
+      "applicability": "Unsigned natural addition with explicit cap",
+      "near_miss": "Cap minus one",
+      "example_unit": "sat_add"
+    },
+    {
+      "id": "option_result",
+      "file": "option_result.antt",
+      "sha256": "7884cb141e024150f5392647eb3a97dc129c62ab59f156df5d0ffba28e6b3c5b",
+      "category": "option_result",
+      "keywords": [
+        "option",
+        "result",
+        "some",
+        "none",
+        "ok",
+        "err"
+      ],
+      "exports": [
+        "option_unwrap_or_nat",
+        "option_is_some_nat",
+        "result_unwrap_or_nat",
+        "result_is_ok_nat"
+      ],
+      "assumptions": [
+        "Unsigned scalar payloads and fallbacks"
+      ],
+      "applicability": "Unsigned scalar payloads and fallbacks",
+      "near_miss": "Err returns the fallback, not the error",
+      "example_unit": "unwrap_or"
+    },
+    {
+      "id": "range",
+      "file": "range.antt",
+      "sha256": "251ed893f38d46af9ec891ed081a26ad952c3c2792ecaab225801586c1c7c437",
+      "category": "range_bounds",
+      "keywords": [
+        "bound",
+        "range",
+        "clamp",
+        "i32"
+      ],
+      "exports": [
+        "in_closed_range",
+        "in_nat_range",
+        "clamp_nat"
+      ],
+      "assumptions": [
+        "Exact signed and natural closed intervals with lo <= hi"
+      ],
+      "applicability": "Exact signed and natural closed intervals with lo <= hi",
+      "near_miss": "Excluding the high endpoint",
+      "example_unit": "k_in_range"
+    },
+    {
+      "id": "slice_invariants",
+      "file": "slice_invariants.antt",
+      "sha256": "262f65487d3f68d81572ef8bdb6f2ff839b18afe6c515df1bf057e8d36775452",
+      "category": "slice_invariants",
+      "keywords": [
+        "slice",
+        "loop",
+        "bytes",
+        "haystack",
+        "list"
+      ],
+      "exports": [
+        "count_matching",
+        "all_matching"
+      ],
+      "assumptions": [
+        "Total suffix traversal of byte lists"
+      ],
+      "applicability": "Total suffix traversal of byte lists",
+      "near_miss": "Dropping a matching element",
+      "example_unit": "all_ascii_digits"
+    }
+  ]
+}

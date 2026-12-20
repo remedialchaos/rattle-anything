@@ -1,0 +1,21 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Option, Some, None, Result, Ok, Err
+from std.Bool use Bool, true, false
+
+abbrev pub option_unwrap_or_nat : Option ℕ → ℕ → ℕ
+option_unwrap_or_nat (Some x) d = x
+option_unwrap_or_nat None d = d
+
+abbrev pub option_is_some_nat : Option ℕ → Bool
+option_is_some_nat (Some x) = true
+option_is_some_nat None = false
+
+abbrev pub result_unwrap_or_nat : Result ℕ ℕ → ℕ → ℕ
+result_unwrap_or_nat (Ok x) d = x
+result_unwrap_or_nat (Err e) d = d
+
+abbrev pub result_is_ok_nat : Result ℕ ℕ → Bool
+result_is_ok_nat (Ok x) = true
+result_is_ok_nat (Err e) = false

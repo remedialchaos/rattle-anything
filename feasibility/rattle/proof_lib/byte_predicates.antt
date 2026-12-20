@@ -1,0 +1,23 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ
+from native.Bool use leb
+from std.Bool use Bool, ◌&&◌, ◌||◌
+
+abbrev pub is_ascii_byte : ℕ → Bool
+is_ascii_byte b = leb b 127
+
+abbrev pub is_ascii_digit : ℕ → Bool
+is_ascii_digit b = leb 48 b && leb b 57
+
+abbrev pub is_ascii_upper : ℕ → Bool
+is_ascii_upper b = leb 65 b && leb b 90
+
+abbrev pub is_ascii_lower : ℕ → Bool
+is_ascii_lower b = leb 97 b && leb b 122
+
+abbrev pub is_utf8_cont : ℕ → Bool
+is_utf8_cont b = leb 128 b && leb b 191
+
+abbrev pub is_utf8_lead : ℕ → Bool
+is_utf8_lead b = is_ascii_byte b || (leb 194 b && leb b 244)

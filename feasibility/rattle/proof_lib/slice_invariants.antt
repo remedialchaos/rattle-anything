@@ -1,0 +1,13 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub count_matching : (ℕ → Bool) → List ℕ → ℕ
+count_matching p [] = 0
+count_matching p (b ∷ tail) = cond (p b) 1 0 + count_matching p tail
+
+abbrev pub all_matching : (ℕ → Bool) → List ℕ → Bool
+all_matching p [] = true
+all_matching p (b ∷ tail) = p b && all_matching p tail
