@@ -569,7 +569,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | Milestone | Tier (proposed target) | Focus | Status |
 | --- | --- | --- | --- |
 | [M20](#m20-structured-types-methods-and-wire-v2-codecs) | Tier 1 (`v0.3.0`) | Structured value types, inherent methods, `wire-v2` transport, and structured corpora | Passed locally (2026-12-20) |
-| [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Planned |
+| [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Passed locally (2026-12-20) |
 | [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Planned |
 | [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Planned |
 | [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Planned |
@@ -602,6 +602,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Extend local `<crate>_refute` policy (showing selected wrong outputs contradict clause conjunction at particular inputs — not a native proof artifact, general non-vacuity theorem, or executable authority) from single-slug filtering to multi-package transitive spec/type closures in M21, preserving valid-domain and positive reference witnesses, negative witnesses, separate implementation proofs, and zero candidate proofs in refuters.
 
 **Pass:** prove and replay the good `C -> B -> A` chain (with a named checked consumer in `C` called by its I/O `main`, or a total `main` for the diagnostic build). In an isolated diagnostic build, weaken **only** `A`'s promised fact while keeping `A` provable and all names, types, and imports valid; assert `B`'s named dependent proof obligation fails (not merely a digest, refutation, parse, or build error). Independently weaken `B` to break `C`'s named consumer. Restore and replay cleanly. Also reject changed imports under the old approval, unresolved edges, and cross-target cycles.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m21.py`, `2/2` including live `--tree` proofs in `583.4s`, zero axioms):
+1. `src/scaffold/module_ws.rs` implements `rattle-anything/module-ws-v1`: dependency-first emission of separate `rattle_library` targets and a proof-enabled root `rattle_binary` with explicit direct deps, multi-package `<root>_refute` importing only public specs (zero candidate `proofs/`), transitive spec/import/BUILD approval digest (`__scaffold-module-verify-approval`), and fail-closed rejection of unresolved edges and cross-target cycles.
+2. Live modular proof chain `m21_step_c -> m21_step_b -> m21_step_a` + `m21_step_c_refute` passed full verification and 256/256 byte replay; weakening only `A`'s `ensures` kept `A` provable and failed `B` at `returns-clause-shifted`; independently weakening only `B`'s `ensures` kept `B` provable and failed `C` at `returns-clause-consumer`; restoring `B` passed clean rebuild and 256/256 replay.
 
 ### M22. Proof-enabled core, `#[unconfined]` shell, and symbol coverage
 

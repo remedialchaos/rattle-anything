@@ -11,6 +11,7 @@
   "scaffold": "rattle-anything/scaffold-v1",
   "wire": "rattle-anything/wire-v1",
   "wire_v2": "rattle-anything/wire-v2",
+  "module_workspace": "rattle-anything/module-ws-v1",
   "evidence": "rattle-anything/evidence-v2",
   "migration": "rattle-anything/historical-cases-v1",
   "repair_goal": "rattle-anything/repair-goal-v1",

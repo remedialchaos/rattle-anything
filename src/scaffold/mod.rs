@@ -1,6 +1,7 @@
 //! M14 Rust-to-Rattle scaffolding core and internal JSON helper commands.
 pub mod context;
 pub mod corpus;
+pub mod module_ws;
 pub mod rattle_gen;
 pub mod rust_gen;
 pub mod types;
@@ -1282,6 +1283,61 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     "status": "ok",
                     "wire_schema": wire_v2::WIRE_V2_SCHEMA,
                     "records": decoded.len(),
+                }))
+                .map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "__scaffold-module-emit" => {
+            let mut it = args[1..].iter();
+            let pkg_dir = it.next().ok_or("missing PACKAGE directory")?.clone();
+            let mut package_name = None;
+            let mut root_unit = None;
+            let mut crate_prefix = String::from("m21_");
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--package" if package_name.is_none() => {
+                        package_name = Some(it.next().ok_or("missing --package")?.clone())
+                    }
+                    "--root" if root_unit.is_none() => {
+                        root_unit = Some(it.next().ok_or("missing --root")?.clone())
+                    }
+                    "--prefix" => {
+                        crate_prefix = it.next().ok_or("missing --prefix")?.clone();
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let root_unit = root_unit.ok_or("missing --root UNIT")?;
+            let pkg_root = analysis::resolve_package(Path::new(&pkg_dir), package_name.as_deref())?;
+            let inv = analysis::scan_package(&pkg_root, BTreeSet::new())?;
+            let emitted = module_ws::emit_module_workspace(&inv, &root_unit, &crate_prefix)?;
+            println!(
+                "{}",
+                serde_json::to_string(&emitted).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "__scaffold-module-verify-approval" => {
+            let mut it = args[1..].iter();
+            let ws_dir = it.next().ok_or("missing WORKSPACE directory")?.clone();
+            let mut expected = None;
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--approval" if expected.is_none() => {
+                        expected = Some(it.next().ok_or("missing --approval")?.clone())
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let expected = expected.ok_or("missing --approval SHA256")?;
+            let actual = module_ws::verify_workspace_approval(Path::new(&ws_dir), &expected)?;
+            println!(
+                "{}",
+                serde_json::to_string(&serde_json::json!({
+                    "status": "ok",
+                    "schema": module_ws::MODULE_WS_SCHEMA,
+                    "approval_sha256": actual,
                 }))
                 .map_err(|e| e.to_string())?
             );
