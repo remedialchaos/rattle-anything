@@ -16,6 +16,7 @@
   "rpc": "rattle-anything/rpc-v1",
   "app_port": "rattle-anything/app-port-v1",
   "app_replay": "rattle-anything/app-replay-v1",
+  "verify_app": "rattle-anything/verify-app-v1",
   "evidence": "rattle-anything/evidence-v2",
   "migration": "rattle-anything/historical-cases-v1",
   "repair_goal": "rattle-anything/repair-goal-v1",

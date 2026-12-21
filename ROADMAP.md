@@ -575,7 +575,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Passed locally (2026-12-20) |
 | [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Passed locally (2026-12-20) |
 | [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Passed locally (2026-12-20) |
-| [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Planned |
+| [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Passed locally (2026-12-20) |
 | [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Planned |
 | [Tier 3 (H1–H3)](#tier-3-horizon-arbitrary-real-world-rust-applications) | Horizon | Third-party crates/proc-macros, verified in-process FFI, and scalable verification | Deferred / capability-gated |
 
@@ -685,6 +685,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Reproduce final release artifacts from a clean trusted root without imposing warm-cache selectivity on the clean build, and keep offline schema/policy checks in CI while isolating native Rattle proof lanes.
 
 **Pass:** on fixed warm fixtures with an unrelated sibling, separately test private-body, exported-contract, Rattle-only lemma, and unknown/config edits: assert expected theorem executions and zero unrelated theorem executions for resolved cases, conservative widening for unknown/config edits, a current successful full binary verdict, and fresh replay for any new image. Prove deletion/rename, omitted dependency, and stale-output failure cannot retain coverage, and reproduce the same executable/`.verdict` bytes and pass decision for the frozen inputs from a clean trusted root (with distinct attempt IDs and freshly generated private batches, never reusing authenticated receipts or retired holdouts).
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m27.py`, `2/2` including live `--tree --work` incremental proofs and reproduction in `44.2s`, zero axioms):
+1. `src/verify_app.rs` (`verify-app impact|parse-exec|reproduce`, registered in `interfaces.json` as `"verify_app": "rattle-anything/verify-app-v1"`) maps edits across private bodies, exported contracts, Rattle-only lemmas, and unknown/config files (conservatively widening unknown/config edits and failing closed on deleted/renamed units or omitted dependencies), parses Bazel `--execution_log_json_file` separately from non-authoritative `aquery` plans, blocks stale-output coverage retention on failed builds, and verifies byte-identical executable/`.verdict` reproduction with distinct attempt IDs and fresh unretired batch IDs.
+2. Live 3-package warm fixture (`m27_core`, unrelated sibling `m27_sib`, binary `m27_app`) verified that a private body edit executed `m27_core` theorem + `m27_app` verdict with `0` `m27_sib` theorem executions, a failing proof build with stale `bazel-bin` artifacts failed closed (`coverage_retained: false`), and restoring the frozen source reproduced byte-identical executable and `.verdict` digests.
 
 ### M28. End-to-end `std`-only Rust CLI rebuild pilot
 
