@@ -576,7 +576,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Passed locally (2026-12-20) |
 | [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Passed locally (2026-12-20) |
 | [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Passed locally (2026-12-20) |
-| [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Planned |
+| [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Passed locally (2026-12-20) |
 | [Tier 3 (H1–H3)](#tier-3-horizon-arbitrary-real-world-rust-applications) | Horizon | Third-party crates/proc-macros, verified in-process FFI, and scalable verification | Deferred / capability-gated |
 
 ### M20. Structured types, methods, and `wire-v2` codecs
@@ -699,6 +699,11 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. If claiming drop-in replacement (rather than standalone demonstration only), run a private switch → rollback reading candidate-written state → reapply rehearsal, including incompatible-state refusal.
 
 **Pass:** the standalone Rattle binary passes 100% of frozen public + fresh holdout `app-replay-v1` cases with zero missing/extra cases or fallbacks, rejects a proof-failing core mutation at the named theorem (never executing the failed build), rejects a separate proof-enabled shell mutant on replay, passes the private rollback/reapply drill (if claiming replacement), and emits a private review `coverage-v1` manifest noting that a proved core plus tested shell is not whole-app equivalence.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m28.py`, `2/2` including live `--tree --work` standalone rebuild in `30.3s`, zero axioms):
+1. Rebuilt pre-frozen `tests/fixtures/std_cli` (`BEHAVIOR_MATRIX.json`, frozen prior to M25) into a standalone native Rattle binary: `m28_core` (`rattle_library`, `proved = True`, `#[total]` `clamp_byte` with `ensures bounded { result ≤ cap }`, `clamp_bytes`, `count_above`) linked into `m28_cli` (`rattle_binary`, `proved = True`, `#[unconfined]` CLI/I/O shell linked to `//m28_core` and `@rattle//library/std`, `.verdict == exe`, zero original Rust binary/runtime dependency via `readelf -d`).
+2. `app-replay-v1` (M26) inside Bubblewrap matched 100% across all frozen public (`9/9`) and fresh private holdout (`12/12`) cases with `0` mismatches and `0` fallbacks; private switch → rollback reading candidate-written `--out` state → reapply passed.
+3. Negative controls passed: core proof mutation failed at `returns-clause-bounded` (never executed); separate proof-enabled shell mutant (`exit(0)` on unknown flag) was caught by `app-replay-v1` at `exit_status_or_signal`; `coverage-v1` (M22) evaluated `4/4` planned symbols with `promotion: blocked` and explicit non-equivalence note (`whole_app_equivalence_claimed: false`).
 
 ### Tier 3 Horizon: Arbitrary Real-World Rust Applications
 
