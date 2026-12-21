@@ -5,6 +5,7 @@ pub mod rattle_gen;
 pub mod rust_gen;
 pub mod types;
 pub mod validate;
+pub mod wire_v2;
 
 use crate::analysis;
 use serde::Serialize;
@@ -1032,6 +1033,258 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 impl_only,
             )?;
             println!("{{\"status\":\"ok\"}}");
+            Ok(())
+        }
+        "__scaffold-v2-emit" => {
+            let mut it = args[1..].iter();
+            let source_path = it.next().ok_or("missing SOURCE file")?.clone();
+            let mut unit = None;
+            let mut crate_name = None;
+            let mut limits = wire_v2::WireLimits::default();
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--unit" if unit.is_none() => {
+                        unit = Some(it.next().ok_or("missing --unit")?.clone())
+                    }
+                    "--crate" if crate_name.is_none() => {
+                        crate_name = Some(it.next().ok_or("missing --crate")?.clone())
+                    }
+                    "--max-str-len" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-str-len")?
+                            .parse()
+                            .map_err(|_| "invalid --max-str-len")?;
+                        if !(1..=65536).contains(&n) {
+                            return Err("--max-str-len must be in 1..=65536".into());
+                        }
+                        limits.max_str_len = n;
+                    }
+                    "--max-vec-len" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-vec-len")?
+                            .parse()
+                            .map_err(|_| "invalid --max-vec-len")?;
+                        if !(1..=4096).contains(&n) {
+                            return Err("--max-vec-len must be in 1..=4096".into());
+                        }
+                        limits.max_vec_len = n;
+                    }
+                    "--max-record-alloc" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-record-alloc")?
+                            .parse()
+                            .map_err(|_| "invalid --max-record-alloc")?;
+                        if !(1..=wire_v2::MAX_STREAM_ALLOC_V2).contains(&n) {
+                            return Err("--max-record-alloc out of range".into());
+                        }
+                        limits.max_record_alloc = n;
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let unit = unit.ok_or("missing --unit")?;
+            let source =
+                fs::read_to_string(&source_path).map_err(|e| format!("{source_path}: {e}"))?;
+            let sig = wire_v2::extract_unit_v2_from_source(&source, &unit)?;
+            let cname = crate_name.unwrap_or_else(|| {
+                let raw = unit.replace("::", "_").to_ascii_lowercase();
+                format!("m20_{raw}")
+            });
+            wire_v2::check_crate_name(&cname)?;
+            let scaffold_files = wire_v2::generate_rattle_scaffold_v2(&cname, &unit, &sig, limits)?;
+            let reference_files = wire_v2::generate_rust_harness_v2(&source, &sig, limits)?;
+            let resp = serde_json::json!({
+                "wire_schema": wire_v2::WIRE_V2_SCHEMA,
+                "cases_schema": wire_v2::CASES_V3_SCHEMA,
+                "unit": unit,
+                "crate_name": cname,
+                "limits": limits,
+                "signature": sig,
+                "scaffold_files": scaffold_files,
+                "reference_files": reference_files,
+            });
+            println!(
+                "{}",
+                serde_json::to_string(&resp).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "__scaffold-v2-corpus" => {
+            let mut it = args[1..].iter();
+            let source_path = it.next().ok_or("missing SOURCE file")?.clone();
+            let mut unit = None;
+            let mut seed: u64 = 20261220;
+            let mut random_count: usize = 32;
+            let mut limits = wire_v2::WireLimits::default();
+            let mut exclude_hex: Vec<String> = Vec::new();
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--unit" if unit.is_none() => {
+                        unit = Some(it.next().ok_or("missing --unit")?.clone())
+                    }
+                    "--seed" => {
+                        seed = it
+                            .next()
+                            .ok_or("missing --seed")?
+                            .parse()
+                            .map_err(|_| "invalid --seed")?;
+                    }
+                    "--random-count" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --random-count")?
+                            .parse()
+                            .map_err(|_| "invalid --random-count")?;
+                        if n > wire_v2::MAX_RECORDS_V2 {
+                            return Err("--random-count exceeds MAX_RECORDS_V2".into());
+                        }
+                        random_count = n;
+                    }
+                    "--max-str-len" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-str-len")?
+                            .parse()
+                            .map_err(|_| "invalid --max-str-len")?;
+                        if !(1..=65536).contains(&n) {
+                            return Err("--max-str-len must be in 1..=65536".into());
+                        }
+                        limits.max_str_len = n;
+                    }
+                    "--max-vec-len" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-vec-len")?
+                            .parse()
+                            .map_err(|_| "invalid --max-vec-len")?;
+                        if !(1..=4096).contains(&n) {
+                            return Err("--max-vec-len must be in 1..=4096".into());
+                        }
+                        limits.max_vec_len = n;
+                    }
+                    "--max-record-alloc" => {
+                        let n: usize = it
+                            .next()
+                            .ok_or("missing --max-record-alloc")?
+                            .parse()
+                            .map_err(|_| "invalid --max-record-alloc")?;
+                        if !(1..=wire_v2::MAX_STREAM_ALLOC_V2).contains(&n) {
+                            return Err("--max-record-alloc out of range".into());
+                        }
+                        limits.max_record_alloc = n;
+                    }
+                    "--exclude-stream-hex" => {
+                        exclude_hex.push(it.next().ok_or("missing --exclude-stream-hex")?.clone());
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let unit = unit.ok_or("missing --unit")?;
+            let source =
+                fs::read_to_string(&source_path).map_err(|e| format!("{source_path}: {e}"))?;
+            let sig = wire_v2::extract_unit_v2_from_source(&source, &unit)?;
+            let mut excluded = BTreeSet::new();
+            let input_types = sig.input_types();
+            for hx in &exclude_hex {
+                let raw = corpus::decode_hex_strict(hx)?;
+                if raw.len() < 12 || &raw[0..4] != wire_v2::WIRE_V2_MAGIC {
+                    return Err(
+                        "excluded stream is not wire-v2 (cross-version trust refused)".into(),
+                    );
+                }
+                wire_v2::decode_stream_v2(&raw, &input_types, &sig.type_defs, limits).map_err(
+                    |e| {
+                        format!("invalid excluded wire-v2 stream (cross-version or malformed): {e}")
+                    },
+                )?;
+                let count = u32::from_le_bytes(raw[8..12].try_into().unwrap()) as usize;
+                let mut cur = &raw[12..];
+                for _ in 0..count {
+                    let rlen = u32::from_le_bytes(cur[..4].try_into().unwrap()) as usize;
+                    cur = &cur[4..];
+                    excluded.insert(cur[..rlen].to_vec());
+                    cur = &cur[rlen..];
+                }
+            }
+            let doc = wire_v2::generate_cases_v3(&sig, limits, seed, random_count, &excluded)?;
+            println!(
+                "{}",
+                serde_json::to_string(&doc).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "__scaffold-v2-verify-codec" => {
+            let mut it = args[1..].iter();
+            let source_path = it.next().ok_or("missing SOURCE file")?.clone();
+            let mut unit = None;
+            let mut stream_hex = None;
+            let mut is_output = false;
+            let mut limits = wire_v2::WireLimits::default();
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--unit" if unit.is_none() => {
+                        unit = Some(it.next().ok_or("missing --unit")?.clone())
+                    }
+                    "--stream-hex" if stream_hex.is_none() => {
+                        stream_hex = Some(it.next().ok_or("missing --stream-hex")?.clone())
+                    }
+                    "--output" => is_output = true,
+                    "--max-record-alloc" => {
+                        limits.max_record_alloc = it
+                            .next()
+                            .ok_or("missing --max-record-alloc")?
+                            .parse()
+                            .map_err(|_| "invalid --max-record-alloc")?;
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let unit = unit.ok_or("missing --unit")?;
+            let stream_hex = stream_hex.ok_or("missing --stream-hex")?;
+            let source =
+                fs::read_to_string(&source_path).map_err(|e| format!("{source_path}: {e}"))?;
+            let sig = wire_v2::extract_unit_v2_from_source(&source, &unit)?;
+            let raw = corpus::decode_hex_strict(&stream_hex)?;
+            let types = if is_output {
+                sig.output_types()
+            } else {
+                sig.input_types()
+            };
+            let decoded = wire_v2::decode_stream_v2(&raw, &types, &sig.type_defs, limits)?;
+            // Re-encode and verify canonical byte-for-byte agreement
+            let mut recs = Vec::with_capacity(decoded.len());
+            for row in &decoded {
+                let mut buf = Vec::new();
+                let mut alloc = 0usize;
+                for ((_, t), v) in types.iter().zip(row) {
+                    wire_v2::encode_json_value_v2(
+                        t,
+                        v,
+                        &sig.type_defs,
+                        limits,
+                        0,
+                        &mut alloc,
+                        &mut buf,
+                    )?;
+                }
+                recs.push(buf);
+            }
+            let reencoded = wire_v2::encode_stream_v2(&recs, limits)?;
+            if reencoded != raw {
+                return Err("canonical round-trip mismatch".into());
+            }
+            println!(
+                "{}",
+                serde_json::to_string(&serde_json::json!({
+                    "status": "ok",
+                    "wire_schema": wire_v2::WIRE_V2_SCHEMA,
+                    "records": decoded.len(),
+                }))
+                .map_err(|e| e.to_string())?
+            );
             Ok(())
         }
         other => Err(format!("unknown scaffold command: {other}")),

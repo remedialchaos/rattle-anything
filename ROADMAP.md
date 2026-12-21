@@ -568,7 +568,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 
 | Milestone | Tier (proposed target) | Focus | Status |
 | --- | --- | --- | --- |
-| [M20](#m20-structured-types-methods-and-wire-v2-codecs) | Tier 1 (`v0.3.0`) | Structured value types, inherent methods, `wire-v2` transport, and structured corpora | Planned |
+| [M20](#m20-structured-types-methods-and-wire-v2-codecs) | Tier 1 (`v0.3.0`) | Structured value types, inherent methods, `wire-v2` transport, and structured corpora | Passed locally (2026-12-20) |
 | [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Planned |
 | [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Planned |
 | [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Planned |
@@ -588,6 +588,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Keep M14/M17 historical readers (`cases-v1`, `cases-v2`, `wire-v1`) intact with explicit version negotiation and refusal of cross-version trust.
 
 **Pass:** two pinned external units plus a feature matrix exercising **every** claimed shape (`struct`, `enum`, tuple, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, `&mut` state, inherent method) and nested tags round-trip valid empty and maximum-length values, pass independent codec verification, prove, compare both return value and post-state, and pass fresh holdout replay with zero hand-written codec glue. Malformed UTF-8, malformed length prefixes, lengths above the limit, depth/allocation overflows, truncation, and trailing bytes are rejected cleanly. Injecting a state-only defect in a separately proof-enabled adapter/serialization path (never executing a failed core proof) is caught on replay; an implementation mutation fails at a named proof obligation, and contract drift is rejected at review.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m20.py`, `4/4` including live `--tree` proofs in `579.9s`, zero hand-written codec glue, zero axioms):
+1. `src/scaffold/wire_v2.rs` implements structured type/method AST extraction (rejecting borrowed returns, raw pointers, `Rc`/`Arc`/`Cell`/`RefCell`/`Box`, `dyn Trait`, generics, and cyclic types), `rattle-anything/wire-v2` (`RAW2` framed transport with strict UTF-8, tag bounds, depth/allocation limits, and trailing-byte rejection), `rattle-anything/cases-v3` structured corpora, independent Rust and Rattle `proved = True` harness generators, and explicit cross-version refusal in `feasibility/rattle/interfaces.json`.
+2. Verified live on `Bounds::clamp_and_count`, `classify_bias`, and the full feature-matrix method `State::step(&mut self, Action, &mut Pair, &str) -> Result<(Option<Point>, String), u8>`: byte-identical `RAW2` outputs (return value + `&mut` post-state) on public and fresh disjoint holdout streams, exit `2` on all malformed wire/UTF-8/tag/overflow probes, state-only defect caught on replay, and negative mutations rejected at `returns-clause-low_clamped` and `returns-clause-low_bias`.
 
 ### M21. Multi-unit `rattle_library` workspaces and composable contracts
 
