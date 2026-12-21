@@ -574,7 +574,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Passed locally (2026-12-20) |
 | [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Passed locally (2026-12-20) |
 | [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Passed locally (2026-12-20) |
-| [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Planned |
+| [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Passed locally (2026-12-20) |
 | [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Planned |
 | [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Planned |
 | [Tier 3 (H1–H3)](#tier-3-horizon-arbitrary-real-world-rust-applications) | Horizon | Third-party crates/proc-macros, verified in-process FFI, and scalable verification | Deferred / capability-gated |
@@ -671,6 +671,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Generate fresh private holdout batches and explicitly retire them after use, alongside independent injected mutants.
 
 **Pass:** `app-replay-v1` passes on matching binaries across the frozen public + fresh holdout matrix and independently fails at the exact matching assertion for injected exit-code, stdout, stderr, and filesystem mutants, plus missing, stale, and nondeterministic-case controls.
+
+**Local result (2026-12-20):** Passed locally (`tests/check-m26.py`, `1/1` in `6.0s` inside Bubblewrap):
+1. `src/app_replay.rs` (`app-replay`, registered in `interfaces.json` as `"app_replay": "rattle-anything/app-replay-v1"`) runs reference and candidate binaries separately in Bubblewrap namespaces (`--unshare-all --clearenv --ro-bind / / --dev /dev --tmpfs /tmp`), runs a `/bin/true` sandbox preflight check, checks reference determinism across two clean runs, compares exact exit status/signal, stdout/stderr bytes, and output filesystem trees (names, types, modes, SHA-256 contents), and enforces holdout batch retirement.
+2. Verified against `tests/fixtures/std_cli`: matching binaries passed 8/8 on public and fresh holdout batches; reused retired batch and empty-cases suites failed closed; four independent mutants (`exit_status_or_signal`, `stdout`, `stderr`, `filesystem`) each failed at their exact matching assertion; nondeterministic wall-clock reference failed at `nondeterministic_reference`.
 
 ### M27. Incremental whole-app verification and clean release reproduction
 
