@@ -45,6 +45,7 @@ const RUNTIME_ASSETS: &[&str] = &[
     "feasibility/rattle/checked/reference.rs",
     "feasibility/rattle/contracts.py",
     "feasibility/rattle/controls.py",
+    "feasibility/rattle/coverage.py",
     "feasibility/rattle/demo.py",
     "feasibility/rattle/emit.py",
     "feasibility/rattle/exchange.py",

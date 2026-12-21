@@ -79,6 +79,7 @@ jobs:
           /usr/bin/python3 -B tests/check-scaffold.py "$CLI"
           /usr/bin/python3 -B tests/check-m20.py "$CLI"
           /usr/bin/python3 -B tests/check-m21.py "$CLI"
+          /usr/bin/python3 -B tests/check-m22.py "$CLI"
           /usr/bin/python3 -B tests/check-demo.py "$CLI"
           /usr/bin/python3 -B tests/check-assistance.py "$CLI"
           /usr/bin/python3 -B tests/check-mcp.py "$CLI"

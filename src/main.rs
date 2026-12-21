@@ -195,6 +195,15 @@ fn main() -> ExitCode {
             cmd.args(&args[1..]);
         });
     }
+    if args.first().is_some_and(|s| s == "coverage") {
+        return exec_python(
+            "feasibility/rattle/coverage.py",
+            "coverage evaluator",
+            |cmd| {
+                cmd.args(&args[1..]);
+            },
+        );
+    }
     if args.first().is_some_and(|s| s == "bench") {
         return exec_python(
             "feasibility/qualification/pilot.py",

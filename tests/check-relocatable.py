@@ -370,7 +370,7 @@ def check_mode_a(cli_src: Path, diff_worker: Path | None, budget_worker: Path | 
     env = clean_env(tmp / 'mode-a/env', extra={'PYTHONPATH': str(poison)})
 
     inst1 = json.loads(run([cli, 'assets', 'install', share_dir, '--json'], cwd=tmp, env=env).stdout)
-    if inst1['status'] != 'installed' or inst1['files'] != 77:
+    if inst1['status'] != 'installed' or inst1['files'] != 78:
         fail(f'unexpected assets install output: {inst1}')
     run([sys.executable, '-I', '-B', '-c',
          'import sys; sys.path.insert(0, sys.argv[1]); import proof_lib, repair_packet; '
