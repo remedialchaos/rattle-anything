@@ -26,6 +26,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap binutils gcc openssl python3-yaml
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           mkdir "$RUNNER_TEMP/pybin"
           ln -s /usr/bin/python3 "$RUNNER_TEMP/pybin/python3"
           echo "$RUNNER_TEMP/pybin" >> "$GITHUB_PATH"
