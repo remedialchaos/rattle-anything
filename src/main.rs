@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod analysis;
+mod app_port;
 mod assets;
 mod doctor;
 mod harness;
@@ -195,6 +196,17 @@ fn main() -> ExitCode {
             cmd.env("RATTLE_ANYTHING_CLI", cli);
             cmd.args(&args[1..]);
         });
+    }
+    if args.first().is_some_and(|s| s == "port-app")
+        || (args.first().is_some_and(|s| s == "port") && args.get(1).is_some_and(|s| s == "--app"))
+    {
+        return match app_port::run_cli(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if args.first().is_some_and(|s| s == "rpc") {
         return match rpc::run_cli(&args) {

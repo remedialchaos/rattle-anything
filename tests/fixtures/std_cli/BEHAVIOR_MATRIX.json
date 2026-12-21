@@ -1,0 +1,20 @@
+{
+  "schema": "rattle-anything/m28-freeze-v1",
+  "target_package": "std-cli-pilot",
+  "profile": "std-only-2024",
+  "workspace_local_deps": "none",
+  "external_deps": "forbidden",
+  "core_module": "core_algo",
+  "core_theorem": "clamp_bytes_bounded",
+  "shell_module": "main",
+  "behavior_classes": [
+    "default_clamp_empty",
+    "default_clamp_mixed_bytes",
+    "custom_cap_zero_and_255",
+    "count_mode_above_cap",
+    "file_output_and_retained_state",
+    "invalid_flag_exit_2",
+    "invalid_cap_exit_2",
+    "missing_arg_exit_2"
+  ]
+}

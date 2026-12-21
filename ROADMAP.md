@@ -573,7 +573,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Passed locally (2026-12-20) |
 | [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Passed locally (2026-12-20) |
 | [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Passed locally (2026-12-20) |
-| [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Planned |
+| [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Passed locally (2026-12-20) |
 | [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Planned |
 | [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Planned |
 | [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Planned |
@@ -657,6 +657,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Keep the source Rust repo strictly read-only; emit exact, line-pinned diagnostics for every unsupported construct with zero execution and zero unmarked holes.
 
 **Pass:** on a fixed fixture containing known unsupported spans, `port --app` emits an unsupported span set equal to the expected set (no missed spans and no flagging the whole program) without executing the source repo or leaving unmarked holes; completing **only** the flagged regions produces a proof-enabled Rattle binary build while the original Rust source remains byte-identical.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m25.py`, `2/2` including live `--tree` proof in `51.6s`, zero axioms) with the M28 target application (`tests/fixtures/std_cli`, `BEHAVIOR_MATRIX.json`) frozen prior to M25:
+1. `src/app_port.rs` (`port --app` / `port-app`, registered in `interfaces.json` as `"app_port": "rattle-anything/app-port-v1"`) enforces the `std-only-2024` profile (rejecting external `[dependencies]`, `[build-dependencies]`, `build.rs`, `proc-macro`, and symlinks), scans all local modules with `syn` without executing the repo, emits exact line-pinned `UNSUPPORTED[kind@file:line]` markers, and verifies source tree SHA-256 read-only preservation.
+2. Live test on the 3-span fixture (`foreign_ffi@3`, `unsafe@8`, `process_spawn@13`) matched the exact expected span set; completing only those 3 regions built a proved `rattle_binary` (`.verdict == exe`, zero axioms, exit `0`) while the original Rust source stayed byte-identical. `tests/fixtures/std_cli` ported with `0` unsupported spans.
 
 ### M26. Whole-application black-box CLI differential harness
 
