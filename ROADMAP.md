@@ -448,7 +448,7 @@ Start with M10's forgery test: change an observation, recompute every local dige
 | [M16](#m16-self-contained-relocatable-cli) | Remove `CARGO_MANIFEST_DIR` source-tree coupling via relocatable data dirs or native Rust ports | Passed locally (2026-12-20) |
 | [M17](#m17-generalized-non-rust-source-adapters) | Generalize an M7 adapter beyond pinned single-function files to arbitrary pure functions | Passed locally (2026-12-20) |
 | [M18](#m18-proof-library-and-automated-repair-loop) | Expand `.antt` reusable lemmas and wire structured goal diagnostics through `assist`/`mcp` | Passed locally (2026-12-20) |
-| [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Local gates passed; hosted CI pending |
+| [M19](#m19-ci-doctor-worker-checks-and-installer) | GitHub Actions CI, `doctor` sibling-worker digest checks, and a repeatable install script | Passed (2026-12-20) |
 
 ### M14. General Rust-to-Rattle scaffolding
 
@@ -546,7 +546,7 @@ pinned Rust and Bazel tools. The suite retains the direct proof journal in WORK.
 
 **Owner:** release engineering. **Depends on:** `0.1.0` CLI cutover. **Output:** automated GitHub Actions CI, `doctor` worker digest verification, and `scripts/install.sh`.
 
-**Local gates passed:** formatting, strict offline Clippy, locked Rust tests, workflow validation, interface and distribution checks, pinned-worker doctor, offline installation with both planning engines and deleted-checkout relocation with real workers. See [installation and acceptance](README.md#install-from-source). **Not complete:** hosted GitHub Actions CI is pending until pushed and verified green on a clean runner.
+**Result (2026-12-20):** Passed locally and on hosted GitHub Actions CI ([run `50701238100`](https://github.com/remedialchaos/rattle-anything/actions/runs/50701238100) on `4138a33`, clean `ubuntu-24.04` runner, `4m6s`, including `shellcheck`, `cargo fmt --check`, strict offline `clippy`, `26/26` Rust tests, and all 26 offline Python suites with `bwrap` and `unshare -U`). Local release acceptance also passed pinned-worker `doctor`, offline installation via `scripts/install.sh` with both planning engines (`plan --since` and `plan --routes`), and deleted-checkout relocation with real workers. See [installation and acceptance](README.md#install-from-source).
 
 1. Add a GitHub Actions workflow running `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the offline Python suites (`check-analysis`, `check-interfaces`, `check-adapters`, `check-qualification`, `check-dist`, and language adapter tests) on push and pull requests.
 2. Extend `rattle-anything doctor` to verify the presence and pinned SHA-256 digests of sibling `rattle-difference` and `rattle-budget` binaries, reporting actionable remediation when missing or mismatched.
