@@ -32,6 +32,9 @@ CASES = {
     'byte_predicates': ('is_utf8_lead 192', 'bool', 'false', 'true'),
     'option_result': ('result_unwrap_or_nat (Err 1) 7', 'u8', '7', '1'),
     'slice_invariants': ('count_matching (λ x. true) (1 ∷ [])', 'u8', '1', '0'),
+    'string_utf8': ('utf8_char_width 65', 'u8', '1', '2'),
+    'struct_fields': ('pair_fst_preserved 4 9 4', 'bool', 'true', 'false'),
+    'vec_invariants': ('vec_push_len [] 7', 'u8', '1', '0'),
 }
 
 

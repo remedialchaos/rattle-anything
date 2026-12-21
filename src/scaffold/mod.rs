@@ -1343,6 +1343,57 @@ pub fn run(args: &[String]) -> Result<(), String> {
             );
             Ok(())
         }
+        "__scaffold-validate-module-repair" => {
+            let mut it = args[1..].iter();
+            let mut base_path = None;
+            let mut base_digest = None;
+            let mut patch_path = None;
+            while let Some(flag) = it.next() {
+                match flag.as_str() {
+                    "--base" if base_path.is_none() => {
+                        base_path = Some(it.next().ok_or("missing --base")?.clone())
+                    }
+                    "--base-digest" if base_digest.is_none() => {
+                        base_digest = Some(it.next().ok_or("missing --base-digest")?.clone())
+                    }
+                    "--patch" if patch_path.is_none() => {
+                        patch_path = Some(it.next().ok_or("missing --patch")?.clone())
+                    }
+                    other => return Err(format!("unexpected option: {other}")),
+                }
+            }
+            let base_raw = fs::read_to_string(base_path.ok_or("missing --base")?)
+                .map_err(|e| e.to_string())?;
+            let patch_raw = fs::read_to_string(patch_path.ok_or("missing --patch")?)
+                .map_err(|e| e.to_string())?;
+            validate::check_no_duplicate_json_keys(&base_raw)?;
+            validate::check_no_duplicate_json_keys(&patch_raw)?;
+            let base: BTreeMap<String, String> =
+                serde_json::from_str(&base_raw).map_err(|e| format!("invalid --base JSON: {e}"))?;
+            let edits: BTreeMap<String, String> = serde_json::from_str(&patch_raw)
+                .map_err(|e| format!("invalid --patch JSON: {e}"))?;
+            let accepted = validate::validate_module_repair_patch(
+                &base,
+                &base_digest.ok_or("missing --base-digest")?,
+                &edits,
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string(&serde_json::json!({
+                    "status": "ok",
+                    "accepted_files": accepted,
+                }))
+                .map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "__scaffold-check-packet" => {
+            let path = args.get(1).ok_or("missing PACKET.json")?;
+            let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+            validate::validate_repair_packet_export(&raw)?;
+            println!("{{\"status\":\"ok\"}}");
+            Ok(())
+        }
         other => Err(format!("unknown scaffold command: {other}")),
     }
 }

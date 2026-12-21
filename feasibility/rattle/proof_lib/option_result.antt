@@ -19,3 +19,11 @@ result_unwrap_or_nat (Err e) d = d
 abbrev pub result_is_ok_nat : Result ℕ ℕ → Bool
 result_is_ok_nat (Ok x) = true
 result_is_ok_nat (Err e) = false
+
+abbrev pub result_map_ok_nat : (ℕ → ℕ) → Result ℕ ℕ → Result ℕ ℕ
+result_map_ok_nat f (Ok x) = Ok (f x)
+result_map_ok_nat f (Err e) = Err e
+
+abbrev pub result_and_then_ok_nat : (ℕ → Result ℕ ℕ) → Result ℕ ℕ → Result ℕ ℕ
+result_and_then_ok_nat f (Ok x) = f x
+result_and_then_ok_nat f (Err e) = Err e

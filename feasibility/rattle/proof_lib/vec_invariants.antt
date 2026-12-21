@@ -1,0 +1,14 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev pub vec_slice_len : List ℕ → ℕ
+vec_slice_len [] = 0
+vec_slice_len (x ∷ tail) = 1 + vec_slice_len tail
+
+abbrev pub vec_push_len : List ℕ → ℕ → ℕ
+vec_push_len xs x = vec_slice_len xs + 1
+
+abbrev pub vec_last_after_push : List ℕ → ℕ → List ℕ
+vec_last_after_push xs x = xs ++ (x ∷ [])

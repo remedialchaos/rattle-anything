@@ -152,7 +152,7 @@ from pathlib import Path
 work, root = map(Path, sys.argv[1:])
 a, b = (json.loads((work / key).read_text()) for key in ('install', 'verify'))
 assert a['status'] in ('installed', 'already_installed') and b['status'] == 'ok'
-assert a['files'] == b['files'] == 78
+assert a['files'] == b['files'] == 81
 for key in ('bundle_id', 'bundle_digest'):
     assert a[key] and a[key] == b[key]
 for report in (a, b):

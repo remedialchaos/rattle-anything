@@ -1,0 +1,14 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use Bool
+
+abbrev pub pair_fst_preserved : ℕ → ℕ → ℕ → Bool
+pair_fst_preserved old_fst old_snd new_fst = eqb old_fst new_fst
+
+abbrev pub pair_snd_preserved : ℕ → ℕ → ℕ → Bool
+pair_snd_preserved old_fst old_snd new_snd = eqb old_snd new_snd
+
+abbrev pub pair_with_fst : ℕ → ℕ → ℕ
+pair_with_fst new_fst old_snd = new_fst

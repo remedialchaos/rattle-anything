@@ -1209,7 +1209,7 @@ mod tests {
 
     #[test]
     fn embedded_manifest_is_sorted_and_matches_digests() {
-        assert_eq!(ASSETS.len(), 78);
+        assert_eq!(ASSETS.len(), 81);
         assert!(ASSETS.windows(2).all(|w| w[0].rel_path < w[1].rel_path));
         assert_eq!(ASSETS[0].rel_path, MANIFEST_PATH);
         for entry in ASSETS {

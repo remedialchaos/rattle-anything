@@ -1,0 +1,13 @@
+mod specs where
+
+from Prim.Native.Nat use ℕ
+from native.Bool use ltb
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+
+abbrev pub is_valid_utf8_ascii : List ℕ → Bool
+is_valid_utf8_ascii [] = true
+is_valid_utf8_ascii (b ∷ tail) = ltb b 128 && is_valid_utf8_ascii tail
+
+abbrev pub utf8_char_width : ℕ → ℕ
+utf8_char_width b = cond (ltb b 128) 1 (cond (ltb b 224) 2 (cond (ltb b 240) 3 4))

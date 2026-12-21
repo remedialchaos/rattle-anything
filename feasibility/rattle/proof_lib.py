@@ -6,7 +6,16 @@ from build_gate import require, strict
 from emit import HERE, PIN
 
 ROOT = HERE / 'proof_lib'
-IDS = ('byte_predicates', 'checked_arith', 'option_result', 'range', 'slice_invariants')
+IDS = (
+    'byte_predicates',
+    'checked_arith',
+    'option_result',
+    'range',
+    'slice_invariants',
+    'string_utf8',
+    'struct_fields',
+    'vec_invariants',
+)
 FIELDS = set('id file sha256 category keywords exports assumptions applicability near_miss example_unit'.split())
 
 

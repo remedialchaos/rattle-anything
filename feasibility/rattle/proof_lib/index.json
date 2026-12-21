@@ -56,7 +56,7 @@
     {
       "id": "option_result",
       "file": "option_result.antt",
-      "sha256": "7884cb141e024150f5392647eb3a97dc129c62ab59f156df5d0ffba28e6b3c5b",
+      "sha256": "1774d1926cb48fc88bbd58ff6f04696ce7360aa606046a8d64f6bb322655d1f6",
       "category": "option_result",
       "keywords": [
         "option",
@@ -64,13 +64,17 @@
         "some",
         "none",
         "ok",
-        "err"
+        "err",
+        "map",
+        "and_then"
       ],
       "exports": [
         "option_unwrap_or_nat",
         "option_is_some_nat",
         "result_unwrap_or_nat",
-        "result_is_ok_nat"
+        "result_is_ok_nat",
+        "result_map_ok_nat",
+        "result_and_then_ok_nat"
       ],
       "assumptions": [
         "Unsigned scalar payloads and fallbacks"
@@ -124,6 +128,77 @@
       "applicability": "Total suffix traversal of byte lists",
       "near_miss": "Dropping a matching element",
       "example_unit": "all_ascii_digits"
+    },
+    {
+      "id": "string_utf8",
+      "file": "string_utf8.antt",
+      "sha256": "c222ed2db9e4d8ea4e7e7ef3bf65470d6ce6c32487160a0ab4665011e3071a94",
+      "category": "string_utf8",
+      "keywords": [
+        "string",
+        "utf8",
+        "ascii",
+        "char",
+        "width"
+      ],
+      "exports": [
+        "is_valid_utf8_ascii",
+        "utf8_char_width"
+      ],
+      "assumptions": [
+        "UTF-8 lead-byte width classification and ASCII byte lists"
+      ],
+      "applicability": "UTF-8 lead-byte width classification and ASCII byte lists",
+      "near_miss": "ASCII byte classified as 2-byte lead",
+      "example_unit": "utf8_width"
+    },
+    {
+      "id": "struct_fields",
+      "file": "struct_fields.antt",
+      "sha256": "119d8e3d45f6497f8083e6e2bbd2d7001b815d29d48fcf852a5051657c61dcf7",
+      "category": "struct_fields",
+      "keywords": [
+        "struct",
+        "field",
+        "preserve",
+        "pair",
+        "frame"
+      ],
+      "exports": [
+        "pair_fst_preserved",
+        "pair_snd_preserved",
+        "pair_with_fst"
+      ],
+      "assumptions": [
+        "Two-field natural value structs with explicit frame preservation"
+      ],
+      "applicability": "Two-field natural value structs with explicit frame preservation",
+      "near_miss": "Unintended mutation of preserved field",
+      "example_unit": "preserve_pair"
+    },
+    {
+      "id": "vec_invariants",
+      "file": "vec_invariants.antt",
+      "sha256": "0378421dbad334c07c5ce8239124e9a09ad3a653d11265544993b14eef656256",
+      "category": "vec_invariants",
+      "keywords": [
+        "vec",
+        "push",
+        "index",
+        "slice",
+        "length"
+      ],
+      "exports": [
+        "vec_slice_len",
+        "vec_push_len",
+        "vec_last_after_push"
+      ],
+      "assumptions": [
+        "Finite natural lists modeling Vec<u8> push and slice length"
+      ],
+      "applicability": "Finite natural lists modeling Vec<u8> push and slice length",
+      "near_miss": "Push failing to increment length",
+      "example_unit": "vec_push"
     }
   ]
 }

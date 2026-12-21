@@ -572,7 +572,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Passed locally (2026-12-20) |
 | [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Passed locally (2026-12-20) |
 | [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Passed locally (2026-12-20) |
-| [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Planned |
+| [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Passed locally (2026-12-20) |
 | [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Planned |
 | [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Planned |
 | [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Planned |
@@ -643,6 +643,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 2. Extend `src/scaffold/validate.rs` and `feasibility/rattle/repair.py` to support multi-file module-scoped repairs strictly inside reviewed implementation and proof regions — keeping public lemma statements, models, imports, refutations, signatures, build rules, and drivers frozen.
 
 **Pass:** every new pack passes one consuming proof, a named near-miss obligation failure, and missing/stale export refusal. A multi-file repair recovers an intentionally broken invariant within attempt/time caps with exact target/goal diagnostics, repeated-goal stopping, a clean full rebuild, and fresh final replay. Pre-export checks reject path leakage and oversized packets before leaving the verifier; pre-build negative controls reject cross-file contract or axiom edits and stale bases.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m24.py`, `2/2` including live `--tree` proofs in `101.1s`, plus `tests/check-repair.py` offline with all 8 catalog modules, zero axioms):
+1. Expanded `feasibility/rattle/proof_lib/` (bundled in `rattle-anything/assets-v1`, 81 files) with digest-pinned `vec_invariants.antt`, `string_utf8.antt`, `struct_fields.antt`, and extended `option_result.antt` (`result_map_ok_nat`, `result_and_then_ok_nat`).
+2. Added `validate_module_repair_patch` and `validate_repair_packet_export` in `src/scaffold/validate.rs` (`__scaffold-validate-module-repair`, `__scaffold-check-packet`): pre-export checks reject host path leakage and oversized packets (`> 32 KiB`); pre-build checks reject cross-file contract/spec/BUILD/refuter/axiom edits and stale base digests; live multi-file repair on `m24_lib` + `m24_app` diagnosed `returns-clause-capped`, repaired within budget, rebuilt cleanly (`.verdict == exe`, zero axioms), and passed 256/256 replay.
 
 ### M25. Rust-to-Rattle dialect porter for a named `std`-only profile
 

@@ -90,7 +90,7 @@ def check(tmp, workers, offline):
         assert prefix.stat().st_mode & 0o777 == 0o700 and sentinel.read_bytes() == b'keep'
         data = json.loads(subprocess.check_output([cli, 'assets', 'verify', '--json'],
                           cwd=tmp, env={'PATH': '/usr/bin:/bin'}))
-        assert data['files'] == 78 and data['bundle_id'] == out['bundle_id']
+        assert data['files'] == 81 and data['bundle_id'] == out['bundle_id']
         assert data['source'] == 'installed'
         return Path(data['path'])
 

@@ -809,6 +809,142 @@ pub fn validate_adapter_control(
     Ok(())
 }
 
+pub const MAX_REPAIR_PACKET_BYTES: usize = 32 * 1024;
+
+/// Pre-export check for repair goal packets: parses JSON strictly and inspects decoded string
+/// values to reject host path leakage (including JSON-escaped paths) and oversized payloads.
+pub fn validate_repair_packet_export(packet_json: &str) -> Result<(), String> {
+    if packet_json.len() > MAX_REPAIR_PACKET_BYTES {
+        return Err(format!(
+            "repair packet ({} B) exceeds {MAX_REPAIR_PACKET_BYTES} B export limit",
+            packet_json.len()
+        ));
+    }
+    check_no_duplicate_json_keys(packet_json)?;
+    let val: serde_json::Value = serde_json::from_str(packet_json)
+        .map_err(|e| format!("invalid repair packet JSON: {e}"))?;
+
+    fn check_val(v: &serde_json::Value) -> Result<(), String> {
+        match v {
+            serde_json::Value::String(s) => {
+                let lower = s.to_ascii_lowercase();
+                for prefix in [
+                    "/home/",
+                    "/var/",
+                    "/tmp/",
+                    "/root/",
+                    "/users/",
+                    "/etc/",
+                    "/usr/",
+                    "/opt/",
+                    "/private/",
+                    "/mnt/",
+                    "/workspace/",
+                    "/github/",
+                    "file://",
+                    "\\\\",
+                ] {
+                    if lower.contains(prefix) {
+                        return Err(format!(
+                            "repair packet rejected before export: host path leakage (`{prefix}`)"
+                        ));
+                    }
+                }
+                if s.as_bytes().windows(3).any(|w| {
+                    w[0].is_ascii_alphabetic() && w[1] == b':' && (w[2] == b'\\' || w[2] == b'/')
+                }) {
+                    return Err("repair packet rejected before export: drive path leakage".into());
+                }
+                Ok(())
+            }
+            serde_json::Value::Array(arr) => {
+                for item in arr {
+                    check_val(item)?;
+                }
+                Ok(())
+            }
+            serde_json::Value::Object(map) => {
+                for (k, val) in map {
+                    check_val(&serde_json::Value::String(k.clone()))?;
+                    check_val(val)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    check_val(&val)
+}
+
+/// Multi-file module-scoped repair patch validator (M24).
+/// Strictly permits edits only inside reviewed `// BEGIN implementation .. // END implementation`
+/// regions of `<crate>/src/{lib,main,unit}.rt` and `<crate>/proofs/{Lib,Invariants}.antt`,
+/// verifying base digests match the frozen snapshot and rejecting any edit to specs, BUILD,
+/// MODULE, refuters, signatures, inline contracts, or axioms.
+pub fn validate_module_repair_patch(
+    frozen_base: &std::collections::BTreeMap<String, String>,
+    expected_base_digest: &str,
+    proposed_edits: &std::collections::BTreeMap<String, String>,
+) -> Result<Vec<String>, String> {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for (rel, content) in frozen_base {
+        h.update((rel.len() as u64).to_le_bytes());
+        h.update(rel.as_bytes());
+        h.update((content.len() as u64).to_le_bytes());
+        h.update(content.as_bytes());
+    }
+    let actual_base = format!("{:x}", h.finalize());
+    if actual_base != expected_base_digest {
+        return Err(format!(
+            "stale repair base digest: expected {expected_base_digest}, got {actual_base}"
+        ));
+    }
+    if proposed_edits.is_empty() {
+        return Err("empty multi-file repair patch".into());
+    }
+    let mut accepted = Vec::with_capacity(proposed_edits.len());
+    for (rel, new_content) in proposed_edits {
+        if rel.is_empty()
+            || rel.starts_with('/')
+            || rel.contains("..")
+            || rel.contains('\\')
+            || rel.contains('\0')
+        {
+            return Err(format!("unsafe path in repair patch: `{rel}`"));
+        }
+        let base_content = frozen_base
+            .get(rel)
+            .ok_or_else(|| format!("file `{rel}` is not in frozen repair base"))?;
+        let parts: Vec<&str> = rel.split('/').collect();
+        if parts.len() != 3 {
+            return Err(format!("immutable workspace file `{rel}` cannot be edited"));
+        }
+        let (crate_name, dir, file) = (parts[0], parts[1], parts[2]);
+        if crate_name.ends_with("_refute") || crate_name.contains("_refute_") {
+            return Err(format!(
+                "refuter file `{rel}` is frozen and cannot be edited"
+            ));
+        }
+        match (dir, file) {
+            ("src", "lib.rt" | "main.rt" | "unit.rt") => {
+                validate_unit_file(base_content, new_content).map_err(|e| format!("{rel}: {e}"))?;
+            }
+            ("proofs", "Lib.antt" | "Invariants.antt") => {
+                validate_proof_file(&format!("proofs/{file}"), new_content)
+                    .map_err(|e| format!("{rel}: {e}"))?;
+            }
+            _ => {
+                return Err(format!(
+                    "immutable file `{rel}` (specs, BUILD, models, or drivers) cannot be edited during repair"
+                ));
+            }
+        }
+        accepted.push(rel.clone());
+    }
+    Ok(accepted)
+}
+
 #[cfg(test)]
 mod policy_tests {
     use super::validate_proof_file as check;
