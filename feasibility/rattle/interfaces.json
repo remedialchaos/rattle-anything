@@ -13,6 +13,7 @@
   "wire_v2": "rattle-anything/wire-v2",
   "module_workspace": "rattle-anything/module-ws-v1",
   "coverage": "rattle-anything/coverage-v1",
+  "rpc": "rattle-anything/rpc-v1",
   "evidence": "rattle-anything/evidence-v2",
   "migration": "rattle-anything/historical-cases-v1",
   "repair_goal": "rattle-anything/repair-goal-v1",

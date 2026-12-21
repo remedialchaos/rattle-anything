@@ -4,6 +4,7 @@ mod analysis;
 mod assets;
 mod doctor;
 mod harness;
+mod rpc;
 mod scaffold;
 
 use std::{
@@ -194,6 +195,15 @@ fn main() -> ExitCode {
             cmd.env("RATTLE_ANYTHING_CLI", cli);
             cmd.args(&args[1..]);
         });
+    }
+    if args.first().is_some_and(|s| s == "rpc") {
+        return match rpc::run_cli(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if args.first().is_some_and(|s| s == "coverage") {
         return exec_python(

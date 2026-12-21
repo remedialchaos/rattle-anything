@@ -571,7 +571,7 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 | [M20](#m20-structured-types-methods-and-wire-v2-codecs) | Tier 1 (`v0.3.0`) | Structured value types, inherent methods, `wire-v2` transport, and structured corpora | Passed locally (2026-12-20) |
 | [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Passed locally (2026-12-20) |
 | [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Passed locally (2026-12-20) |
-| [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Planned |
+| [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Passed locally (2026-12-20) |
 | [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Planned |
 | [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Planned |
 | [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Planned |
@@ -630,6 +630,10 @@ All new subcommands, flags, and schemas below are **proposed** until specified, 
 3. Benchmark fairly against the **same** proof-enabled stdio binary running one request per launch versus many requests per launch on identical cases, hardware, and build profile, using fixed paired samples and pre-registered numeric median/p95 latency improvement and memory/noise ceilings (not the M0 Rust-only 4.026 ms pilot).
 
 **Pass:** one persistent worker PID serves ≥10,000 identified replies covering a pre-registered endpoint distribution with zero omissions or fallback-assisted successes (including explicit fallbacks) in the parity denominator, 100% `--engine shadow` parity, and pre-registered paired latency/memory bounds met. Negative controls pass independently: short, oversized, and stale frames, wrong request ID, timeout, mid-frame kill, image tamper on restart, and explicit `--engine rust` rollback.
+
+**Local result (2026-12-20):** Passed locally on pinned Rattle `3237c149` (`tests/check-m23.py`, `2/2` including live `--tree` proof in `100.6s`, zero axioms):
+1. `src/rpc.rs` (registered in `interfaces.json` as `"rpc": "rattle-anything/rpc-v1"`) implements length-framed stdio `RPC1` worker emission (`rpc emit-worker`), SHA-256 image-verified persistent Rust client shim (`rpc run --engine rust|shadow|rattle`), and alternating paired 1-request-per-launch vs. persistent benchmarking (`rpc bench`).
+2. Live proof-enabled Rattle `m23_worker` (`proved = True`, `#[total]` `clamp_percent` + `accumulate`, `#[unconfined]` stdio loop, `.verdict == exe`, zero axioms) served 10,000 identified replies on a single PID with 100% `--engine shadow` parity (`mismatches: 0`, `fallbacks: 0`), beat one-shot launches by `>= 2.0x` on the fair paired benchmark, and passed all negative controls (short/oversized/bad-magic/unknown-endpoint frames, wrong request ID, timeout, mid-frame kill, image tamper on restart, and instant `--engine rust` rollback).
 
 ### M24. Expanded proof library and module-aware repair loop
 
