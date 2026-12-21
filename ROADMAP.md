@@ -4,7 +4,7 @@
 
 The [CLI tutorial](M1.md) now demonstrates both hand-written ports, full checks, replay, intentional failures and repair. Its decisions are exploratory, not approvals. The [M2 adapter](M2.md) inventories Rust source, plans work across calls and cycles, computes impact and emits typed reference drivers. The [M3 manual exchange](M3.md) drafts specifications for three known Rust units, restricts edits and resumes a native proof repair. The [M4 native workflow](M4.md) builds a new library, audits existing code and checks narrowly scoped changes on copies. The [M5 workflow](M5.md) accepts proposals from a person, agent or local MCP client and independently checks the frozen edit. The [M6 rehearsal](M6.md) switches a private process caller twice and checks rollback against candidate-written state. The [M7 adapter kit](M7.md) demonstrates a pinned CPython function through the same proof engine. The [M8 research build](M8.md) compares snapshot digests in Rattle and retains explicit Rust rollback. The [M9 source candidate](M9.md) packages those workflows with versioned interfaces and a read-only M8 importer. Independently protected approvals and production switching remain open.
 
-[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [M10–M13 production cutover](#production-qualification-proposal) · [Post-0.1.0 roadmap (M14–M19)](#post-010-roadmap-m14m19) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
+[First experiment](#first-experiment) · [Evidence policy](#evidence-policy) · [Engine](#engine) · [Milestones](#milestones) · [M10–M13 production cutover](#production-qualification-proposal) · [Post-0.1.0 roadmap (M14–M19)](#post-010-roadmap-m14m19) · [Post-0.2.0 roadmap (M20–M28)](#post-020-roadmap-m20m28-and-tier-3-horizon) · [First work queue](#first-work-queue) · [Release checks](#release-checks) · [Sources](#sources)
 
 ## Scope and sequencing
 
@@ -553,6 +553,132 @@ pinned Rust and Bazel tools. The suite retains the direct proof journal in WORK.
 3. Add a deterministic, non-destructive install script that builds and installs `rattle-anything` alongside verified sibling workers into a chosen prefix (`~/.local/bin` by default).
 
 **Pass:** CI runs green on a clean runner, `doctor` distinguishes healthy vs. missing/tampered sibling workers, and the installer deploys a working prefix verified by a live `plan --since` and `plan --routes` smoke check.
+
+## Post-0.2.0 roadmap (M20–M28 and Tier 3 horizon)
+
+`v0.2.0` completed the single-function workflow (M14–M19): Rust scaffolding, opt-in `--metadata` resolution, relocatable 77-file asset bundles, generalized `python-pure`, digest-pinned `proof_lib` with bounded diagnostic repair, hosted CI, and deterministic installation. Upstream Rattle (`3237c149`) already exposes `rattle_library` dependency graphs (`tests/programs/separate/{a,b,c}`) and a substantial `library/std` (`Vec`, `String`, `Box`, `HashMap`, `BTreeMap`, `fs`, `io`, `net`, `env`, `path`, `thread`, `sync`, `time`, `async`/`Future`). Availability is not functional or proof coverage: for example, `library/std` omits process spawning, `Vec::spare_capacity_mut` has no qualifying proof, and `String::extend` lacks content/termination facts (see upstream `docs/GUIDE.md`, `library/{core,alloc,std}/BUILD.bazel`, and `library/std/README.md`). Treat unsupported APIs as explicit findings, never silent substitutions.
+
+All new subcommands, flags, and schemas below are **proposed** until specified, implemented, registered in `feasibility/rattle/interfaces.json` with version negotiation and refusal controls, and verified in installed-asset (`M16`/`M19`) and Python-adapter consumer suites.
+
+### Trust, authority, and scope invariants (all post-0.2.0 milestones)
+
+- **No self-issued authority:** Local hashes or generated manifests never grant trust because a candidate writer can recompute them. Every qualifying claim inherits M10/M11 protected boundaries: external approval for exact inputs, trusted issuer and protected comparison baseline, isolated verifier and cache, immutable builds, separate private generator/receipt writer, expiry/revocation, and an authenticated executable-bound decision. Unprotected runs remain exploratory. Prior M13 promotion applies strictly to the M11 comparator, never to a new RPC worker or CLI.
+- **No equivalence sunset:** Even with full proofs and replay, Rattle contract proofs plus finite differential replay do **not** establish mathematical equivalence to Rust. Never run unreviewed PR code on a privileged proof lane, never execute a failed proof, and never change live callers or authorize publication from a pilot.
+- **Confined read-only planning:** Static planning stays zero-execution. Trusted `--metadata`, reference/build execution, and agent export require separate explicit authorization. Generated Bazel workspaces emit allowlisted files/labels from confined snapshots only — rejecting escaping paths, symlinks, build hooks, unreviewed actions, and ambient credentials or network access — with bounded build and run budgets.
+
+| Milestone | Tier (proposed target) | Focus | Status |
+| --- | --- | --- | --- |
+| [M20](#m20-structured-types-methods-and-wire-v2-codecs) | Tier 1 (`v0.3.0`) | Structured value types, inherent methods, `wire-v2` transport, and structured corpora | Planned |
+| [M21](#m21-multi-unit-rattle_library-workspaces-and-composable-contracts) | Tier 1 (`v0.3.0`) | Separate-package `rattle_library` call chains (`C -> B -> A`), modular contracts, and multi-package refutation | Planned |
+| [M22](#m22-proof-enabled-core-unconfined-shell-and-symbol-coverage) | Tier 1 (`v0.3.0`) | Proof-enabled `#[total]` core + `#[unconfined]` shell and orthogonal symbol-coverage manifests | Planned |
+| [M23](#m23-persistent-stdio-framed-worker-and-rollback-runtime) | Tier 1 (`v0.3.0`) | Persistent stdio framed `rpc-v1` worker for pure multi-function modules with paired benchmarks and rollback | Planned |
+| [M24](#m24-expanded-proof-library-and-module-aware-repair-loop) | Tier 1 (`v0.3.0`) | Collection/string/struct `.antt` lemma packs and multi-file bounded repair | Planned |
+| [M25](#m25-rust-to-rattle-dialect-porter-for-a-named-std-only-profile) | Tier 2 (`v0.4.0`) | Read-only `Cargo.toml` → external Bazel + `.rt`/`.rs` dialect porter for a named `std`-only profile | Planned |
+| [M26](#m26-whole-application-black-box-cli-differential-harness) | Tier 2 (`v0.4.0`) | Generalized CLI black-box differential harness (`app-replay-v1`) in isolated namespaces | Planned |
+| [M27](#m27-incremental-whole-app-verification-and-clean-release-reproduction) | Tier 2 (`v0.4.0`) | Impact mapping, Bazel execution-record verification, coverage non-regression, and clean-root release reproduction | Planned |
+| [M28](#m28-end-to-end-std-only-rust-cli-rebuild-pilot) | Tier 2 (`v0.4.0`) | Standalone native Rattle rebuild of a pre-selected multi-module `std`-only Rust CLI | Planned |
+| [Tier 3 (H1–H3)](#tier-3-horizon-arbitrary-real-world-rust-applications) | Horizon | Third-party crates/proc-macros, verified in-process FFI, and scalable verification | Deferred / capability-gated |
+
+### M20. Structured types, methods, and `wire-v2` codecs
+
+**Owner:** Rattle target and scaffold. **Depends on:** M14, M15. **Output:** proposed `port` support for owned structured value types and inherent methods, `rattle-anything/wire-v2` transport framing, and structured `rattle-anything/cases-v3` corpora.
+
+1. Extend eligibility, receiver/type resolution, `src/scaffold/types.rs`, M14 reference generation (`src/scaffold/rust_gen.rs`, separate from M2 `src/harness.rs`), `src/scaffold/rattle_gen.rs`, witness/refuter generation, and `src/scaffold/corpus.rs` together to support owned plain `struct`s, fieldless/data `enum`s, tuples, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, explicit non-aliasing `&mut T` in/out state, and inherent methods (`Type::method(&self, ...)`). Explicitly reject borrowed returns, pointer/identity semantics, and unresolved trait dispatch.
+2. Specify `rattle-anything/wire-v2` (transport framing) separately from `rattle-anything/cases-v3` (corpus schema), enforcing canonical length prefixes, strict UTF-8 validation, nesting-depth and aggregate allocation limits, truncation/trailing-byte rejection, and independent Rust/Rattle codec agreement on fixed byte vectors.
+3. Keep M14/M17 historical readers (`cases-v1`, `cases-v2`, `wire-v1`) intact with explicit version negotiation and refusal of cross-version trust.
+
+**Pass:** two pinned external units plus a feature matrix exercising **every** claimed shape (`struct`, `enum`, tuple, `String`/`&str`, `Vec<T>`, `Option<T>`, `Result<T, E>`, `&mut` state, inherent method) and nested tags round-trip valid empty and maximum-length values, pass independent codec verification, prove, compare both return value and post-state, and pass fresh holdout replay with zero hand-written codec glue. Malformed UTF-8, malformed length prefixes, lengths above the limit, depth/allocation overflows, truncation, and trailing bytes are rejected cleanly. Injecting a state-only defect in a separately proof-enabled adapter/serialization path (never executing a failed core proof) is caught on replay; an implementation mutation fails at a named proof obligation, and contract drift is rejected at review.
+
+### M21. Multi-unit `rattle_library` workspaces and composable contracts
+
+**Owner:** planner and proof engineering. **Depends on:** M15, M20. **Output:** proposed `port --module` emitting separate-package Bazel `rattle_library` targets and a proof-enabled replay driver (`C -> B -> A`).
+
+1. Follow `src/analysis/plan.rs` caller→dependency edges to emit dependency-first separate Bazel packages: `rattle_library` targets `a` and `b` and a proof-enabled binary/replay driver `c` (`C` calls `B` calls `A`; build `A`, `B`, `C`) with explicit direct dependencies (`@rattle//library/std` where used). Reject unresolved edges and cross-target cycles; if a single mutual-proof SCC target claims total recursion, require a well-founded termination measure and decreasing-measure negative control.
+2. Express modular verification accurately: a call supplies the callee's postcondition as a fact (without importing the callee's private proof body); `B` may re-export `A`'s spec, shared lemmas live under the public spec/lemma interface (never private `proofs/`), and proof modularity is tracked independently of optimizer inlining.
+3. Extend local `<crate>_refute` policy (showing selected wrong outputs contradict clause conjunction at particular inputs — not a native proof artifact, general non-vacuity theorem, or executable authority) from single-slug filtering to multi-package transitive spec/type closures in M21, preserving valid-domain and positive reference witnesses, negative witnesses, separate implementation proofs, and zero candidate proofs in refuters.
+
+**Pass:** prove and replay the good `C -> B -> A` chain (with a named checked consumer in `C` called by its I/O `main`, or a total `main` for the diagnostic build). In an isolated diagnostic build, weaken **only** `A`'s promised fact while keeping `A` provable and all names, types, and imports valid; assert `B`'s named dependent proof obligation fails (not merely a digest, refutation, parse, or build error). Independently weaken `B` to break `C`'s named consumer. Restore and replay cleanly. Also reject changed imports under the old approval, unresolved edges, and cross-target cycles.
+
+### M22. Proof-enabled core, `#[unconfined]` shell, and symbol coverage
+
+**Owner:** verifier and evidence schema. **Depends on:** M21. **Output:** proof-enabled core+shell packaging and proposed `rattle-anything/coverage-v1` manifest bound to M10/M11 protected approval.
+
+1. Respect pinned Rattle `3237c149` proof/effect semantics: `proved = True` is the default build setting; `#[total]` excludes panic and requires termination under assumptions (for `async`, each poll — not eventual completion, functional correctness, or immunity to resource aborts); `#[unconfined]` permits exit and arbitrary I/O in a proof-enabled build. An unconfined `main` cannot promise `ensures`; non-entry unconfined helpers can still have checked postconditions on return (e.g., upstream `library/std/src/io/vectored.rt` `read_vectored` with `#[partial]`, `#[unconfined]`, named `ensures`, `panics_only_if`, and `ensures io`). Never treat `proved = False` (which skips proofs including dependencies) or reachable `unproved = [...]` exclusions (even safe unproved code has no memory-safety guarantee) as a verified executable route.
+2. Package the positive architecture as a proof-enabled `rattle_library` with a reviewed `#[total]` functional core linked into a proof-enabled `rattle_binary` containing a checked `#[unconfined]` helper with a postcondition alongside an `#[unconfined]` `main` without one (following `feasibility/rattle/scale/`), replaying exact verdict bytes and classifying shell behavior as tested. Keep `proved = False` and `unproved = [...]` exclusions strictly as negative/disposition controls.
+3. Emit orthogonal `rattle-anything/coverage-v1` fields per symbol/target — recording planned target/configuration, inclusion and positive proof evidence (accounting for sliced crates and `proves_on_build`), I/O and exit permission independently from termination, panic, and named functional guarantees, assumptions/exclusions, and replay status across **all** planned units (including unsupported, missing, unknown units, and required private dependencies, not just exports), bound to the actual app graph and executable image under protected M10/M11 approval (using reviewed direct-call targets and exact-symbol false-claim controls where native inventory is absent).
+
+**Pass:** a proof-enabled `rattle_library` core linked into a proof-enabled `rattle_binary` (exercising both a checked `#[unconfined]` helper with a postcondition and an `#[unconfined]` `main` without one) passes full verdict verification and replay with complete orthogonal coverage. All negative controls fail closed or are disregarded: a `proved = False` build, an `unproved = [...]` exclusion that causes actual missing proof evidence or protected policy refusal (not merely an unreachable exclusion that still admits a verdict), a forged manifest with recomputed local hashes, an equal-output twin redirection, a swapped binary, and a reused retired batch.
+
+### M23. Persistent stdio framed worker and rollback runtime
+
+**Owner:** runtime boundary. **Depends on:** M20, M21, M22. **Output:** proposed persistent stdio framed `rattle-anything/rpc-v1` worker serving reviewed pure endpoints with explicit state.
+
+1. Qualify **stdio first** (upstream `std::net` exposes TCP/UDP, not a demonstrated Unix-stream route): emit one proof-enabled stdio binary serving a reviewed set of pure endpoints with explicit state over length-framed `rpc-v1` messages, isolating sessions and holdouts.
+2. Provide a Rust client shim that revalidates the immutable executable image SHA-256 on every launch, keeps Rust authoritative under `--engine shadow`, supports explicit `--engine rust` rollback, and fails outstanding calls cleanly without partial state or blind retries on error, timeout, or crash.
+3. Benchmark fairly against the **same** proof-enabled stdio binary running one request per launch versus many requests per launch on identical cases, hardware, and build profile, using fixed paired samples and pre-registered numeric median/p95 latency improvement and memory/noise ceilings (not the M0 Rust-only 4.026 ms pilot).
+
+**Pass:** one persistent worker PID serves ≥10,000 identified replies covering a pre-registered endpoint distribution with zero omissions or fallback-assisted successes (including explicit fallbacks) in the parity denominator, 100% `--engine shadow` parity, and pre-registered paired latency/memory bounds met. Negative controls pass independently: short, oversized, and stale frames, wrong request ID, timeout, mid-frame kill, image tamper on restart, and explicit `--engine rust` rollback.
+
+### M24. Expanded proof library and module-aware repair loop
+
+**Owner:** proof engineering. **Depends on:** M18, M20, M21 (can proceed in parallel with M23; M20/M21 require basic validators and manual proofs first, not repair automation). **Output:** new digest-pinned `.antt` lemma packs and multi-file bounded repair.
+
+1. Expand `feasibility/rattle/proof_lib/` with digest-pinned modules for `Vec` push/index/slice invariants, UTF-8/`String` boundaries, struct field preservation, and an explicitly named extension to `option_result.antt` (e.g., error-preserving fallible chaining/mapping combinators beyond M18's existing `Option`/`Result` pack).
+2. Extend `src/scaffold/validate.rs` and `feasibility/rattle/repair.py` to support multi-file module-scoped repairs strictly inside reviewed implementation and proof regions — keeping public lemma statements, models, imports, refutations, signatures, build rules, and drivers frozen.
+
+**Pass:** every new pack passes one consuming proof, a named near-miss obligation failure, and missing/stale export refusal. A multi-file repair recovers an intentionally broken invariant within attempt/time caps with exact target/goal diagnostics, repeated-goal stopping, a clean full rebuild, and fresh final replay. Pre-export checks reject path leakage and oversized packets before leaving the verifier; pre-build negative controls reject cross-file contract or axiom edits and stale bases.
+
+### M25. Rust-to-Rattle dialect porter for a named `std`-only profile
+
+**Owner:** source adapter and codegen. **Depends on:** M21, M22. **Output:** proposed `port --app` lowering a named `std`-only Rust profile into an isolated external Rattle Bazel workspace.
+
+1. Define an explicit supported profile before implementation (settling workspace-local library crate inclusion or exclusion when freezing the M28 target): `std`-only Rust crates (external crates.io dependencies excluded) with frozen edition, feature set, `cfg`, overflow/panic, and `Drop` semantics.
+2. Emit separate external Bazel packages pinned to `@rattle//library/std` (including on the final binary for transitive `std` use) and lower mechanical Rust → `.rt`/`.rs` dialect differences (noting upstream `.rs` selects Rust dialect without written contracts while `.rt` permits — without requiring — written contracts, and implicit `Drop`/missing `Future::finish` vs. `&pin mut`/`finish(pin self)` are non-mechanical semantics, not equivalence proofs).
+3. Keep the source Rust repo strictly read-only; emit exact, line-pinned diagnostics for every unsupported construct with zero execution and zero unmarked holes.
+
+**Pass:** on a fixed fixture containing known unsupported spans, `port --app` emits an unsupported span set equal to the expected set (no missed spans and no flagging the whole program) without executing the source repo or leaving unmarked holes; completing **only** the flagged regions produces a proof-enabled Rattle binary build while the original Rust source remains byte-identical.
+
+### M26. Whole-application black-box CLI differential harness
+
+**Owner:** verification and replay. **Depends on:** M6 (harness work can start from M6; integrated app acceptance depends on M25). **Output:** proposed `rattle-anything/app-replay-v1` CLI differential runner.
+
+1. Generalize `M6.md`'s bounded GNU `uniq` rehearsal into a reusable CLI black-box differential harness running the original Rust binary and rebuilt Rattle binary separately from identical clean state inside Bubblewrap namespaces — freezing argv, environment, stdin, and disposable filesystem trees — and comparing exact stdout/stderr bytes, exit status versus signal, file names/types/modes/contents, and declared effects over a frozen positive public/holdout minimum and class matrix.
+2. Keep daemon, clock, and network claims outside M26 unless separately qualified with a controlled clock seam (Bubblewrap alone does not freeze time), a private loopback-only peer with full transcript and no egress, bounded readiness/shutdown, and timeout controls. Document upstream descriptor, special-file, signal, and syscall assumptions.
+3. Generate fresh private holdout batches and explicitly retire them after use, alongside independent injected mutants.
+
+**Pass:** `app-replay-v1` passes on matching binaries across the frozen public + fresh holdout matrix and independently fails at the exact matching assertion for injected exit-code, stdout, stderr, and filesystem mutants, plus missing, stale, and nondeterministic-case controls.
+
+### M27. Incremental whole-app verification and clean release reproduction
+
+**Owner:** planner and release engineering. **Depends on:** M15, M22, M25, M26. **Output:** proposed `verify-app` pipeline separating warm incremental checks from clean-root release reproduction.
+
+1. Map Rust units (`plan --since SNAPSHOT.json --metadata`, which compares Rust inventories and widens for uncertainty) to frozen generated packages, contracts/imports, proof files, policy, and build inputs. Treat Bazel `aquery` strictly as planned actions — verify actual incremental behavior from Bazel execution/cache records (reflecting Rattle's actual rebuild rules: private body/proof edits normally recheck the edited crate + program verdict, while public constants/statics, thread-local needs, and exported contract edits reach wider; `.dev` has no verdict).
+2. Enforce `coverage-v1` non-regression and verify that deleted/renamed units, omitted dependencies, and failed builds leaving stale Bazel outputs cannot retain prior coverage or verdicts.
+3. Reproduce final release artifacts from a clean trusted root without imposing warm-cache selectivity on the clean build, and keep offline schema/policy checks in CI while isolating native Rattle proof lanes.
+
+**Pass:** on fixed warm fixtures with an unrelated sibling, separately test private-body, exported-contract, Rattle-only lemma, and unknown/config edits: assert expected theorem executions and zero unrelated theorem executions for resolved cases, conservative widening for unknown/config edits, a current successful full binary verdict, and fresh replay for any new image. Prove deletion/rename, omitted dependency, and stale-output failure cannot retain coverage, and reproduce the same executable/`.verdict` bytes and pass decision for the frozen inputs from a clean trusted root (with distinct attempt IDs and freshly generated private batches, never reusing authenticated receipts or retired holdouts).
+
+### M28. End-to-end `std`-only Rust CLI rebuild pilot
+
+**Owner:** end-to-end validation. **Depends on:** pre-M25 target/matrix freeze, M21, M22, M25, M26, M27 (M23 is not required for a standalone CLI; M24 is required only if its packs or repair loop are used). **Output:** a pre-selected multi-module `std`-only Rust CLI rebuilt and verified as a standalone native Rattle binary.
+
+1. Prerequisite before starting M25: select and freeze the target application, exact commit/revision, workspace-local dependency policy, and behavior matrix so the supported subset cannot move after a failure.
+2. Prove a named algorithmic core theorem (`#[total]`, `proved = True`), package the CLI/I/O shell as proof-enabled `#[unconfined]`, and verify the standalone binary in a clean isolated environment with zero original Rust source, binary, runtime, or host wrapper, including dependency inspection, measured proof/build/runtime costs, and full planned-symbol dispositions (`coverage-v1`).
+3. If claiming drop-in replacement (rather than standalone demonstration only), run a private switch → rollback reading candidate-written state → reapply rehearsal, including incompatible-state refusal.
+
+**Pass:** the standalone Rattle binary passes 100% of frozen public + fresh holdout `app-replay-v1` cases with zero missing/extra cases or fallbacks, rejects a proof-failing core mutation at the named theorem (never executing the failed build), rejects a separate proof-enabled shell mutant on replay, passes the private rollback/reapply drill (if claiming replacement), and emits a private review `coverage-v1` manifest noting that a proved core plus tested shell is not whole-app equivalence.
+
+### Tier 3 Horizon: Arbitrary Real-World Rust Applications
+
+Full rebuilding of dependency-heavy Rust applications (`tokio`, `serde`, `axum`, `clap`, `rusqlite`, proc-macros, C FFI) is **deferred / capability-gated** across three independent horizons (not every app requires all three; reviewed source ports and local adapter work are distinct from upstream blockers):
+
+| Horizon | What It Unlocks | Preconditions Required Before Scheduling |
+| --- | --- | --- |
+| **H1. Third-party crate & proc-macro pipeline** | Apps using crates.io dependencies, derive macros, or `build.rs` (distinct from already-feasible reviewed source ports like upstream `third_party/adler2`) | Pinned transitive sources and feature graphs, isolated authorized macro-expansion/codegen, review of generated bytes, and native downstream proof/replay (plus Cargo-to-Bazel adapter support) |
+| **H2. Verified in-process Rust↔Rattle FFI** | In-process replacement of modules inside a Rust host binary without an IPC seam or dropping full verdicts | Upstream lifting of the `proved = False` restriction for foreign → Rattle callers (`docs/GUIDE.md`, `compiler/backend/abi/ffi/README.md`) **plus** proved caller preconditions, layouts, ownership/lifetimes, unwinding, and combined-image theorems (reverse `rust_deps`/`cc_deps` today provide only restricted conditional MIR verdicts with foreign axioms, not an executable theorem) |
+| **H3. Scalable heap, concurrency & C-FFI verification** | Proving large stateful, concurrent, or C-linked apps within practical time/memory budgets | Demonstrated on a named workload under a stated resource ceiling and theorem (recognizing async poll termination is not liveness and audited foreign C specs remain trust assumptions) |
+
+**Standing policy:** Even if H1–H3 are achieved, Rattle contract proofs plus finite replay never constitute a proof of equivalence to Rust. For dependency-heavy apps today, apply **Tier 1** only after the selected core and persistent process boundary independently qualify.
 
 ## First work queue
 
